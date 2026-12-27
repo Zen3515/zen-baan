@@ -6,7 +6,7 @@ Zen Baan ships as one [custom integration](https://contributors.home-assistant.i
 
 1. Use a public GitHub repository named `Zen3515/zen-baan`. If the name changes, update the manifest, README links and badges together. Enable issues, add a description and set topics such as `home-assistant`, `hacs`, `home-assistant-custom-component` and `floorplan`. Keep the [GPL-3.0-or-later license](../LICENSE) identical at the repository root and in the integration folder. Retain the Three.js notice in the compiled code.
 2. Check `git status --short --untracked-files=all` and the staged diff. Only the fictional Courtyard example belongs in Git. Exclude recordings, camera views, real floor plans, private house packages and Home Assistant credentials.
-3. Run the [development checks](development.md). Commit the source, lockfile and **all** current JS files under `www/`. Push `main` and check that Marketplace, Hassfest and the test job pass. The [workflow](../.github/workflows/validate.yml) checks pull requests and branch pushes without publishing.
+3. Run the [development checks](development.md). Commit the source, lockfile and **all** current JS files under `www/`. Push `main`. The [release workflow](../.github/workflows/validate.yml) runs only when you push a version tag. Branch pushes and pull requests skip all jobs. There is no manual trigger.
 
 ## Publish from a tag
 
@@ -17,9 +17,9 @@ git tag v2026.12.1
 git push origin v2026.12.1
 ```
 
-GitHub Actions keeps the `v` on the GitHub release and writes `2026.12.1` into the integration manifest, package metadata and root lockfile entries in the runner checkout. There is no version bump commit. Untagged builds use the checked-in development versions.
+GitHub Actions keeps the `v` on the GitHub release and writes `2026.12.1` into the integration manifest, package metadata and root lockfile entries in the runner checkout. There is no version bump commit. Local builds use the checked-in development versions.
 
-The workflow checks the manifest inside each ZIP before uploading. Publication waits for Marketplace validation, Hassfest and tests. The release job uses the built-in GitHub token to publish both installers with generated release notes. Branch pushes, pull requests and manual workflow runs only validate and build. A release of Zen Baan Studio is independent and optional.
+The workflow checks the manifest inside each ZIP before uploading. Publication waits for Marketplace validation, Hassfest and tests. The release job uses the built-in GitHub token to publish both installers with generated release notes. A release of Zen Baan Studio is independent and optional.
 
 ## Installers
 

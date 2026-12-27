@@ -1,16 +1,18 @@
 name: Check and release Zen Baan
 on:
   push:
-    branches: ['**']
-    tags: ['v*.*.*']
-  pull_request:
-  workflow_dispatch:
+    # vYYYY.M.PATCH, with months 1–12 and no leading zeros.
+    tags:
+      - 'v[1-9][0-9][0-9][0-9].[1-9].[0-9]+'
+      - 'v[1-9][0-9][0-9][0-9].1[0-2].[0-9]+'
+      - '!v*.*.0[0-9]+'
 
 permissions:
   contents: read
 
 jobs:
   hacs:
+    if: github.event.deleted == false
     name: Marketplace and HACS
     runs-on: ubuntu-latest
     steps:
@@ -23,6 +25,7 @@ jobs:
           comment: "false"
 
   hassfest:
+    if: github.event.deleted == false
     name: Hassfest
     runs-on: ubuntu-latest
     steps:
@@ -30,11 +33,11 @@ jobs:
         with:
           persist-credentials: false
       - name: Set the calendar version from the tag
-        if: github.ref_type == 'tag'
         run: python3 tools/release_version.py "$GITHUB_REF_NAME"
       - uses: home-assistant/actions/hassfest@master
 
   test:
+    if: github.event.deleted == false
     name: Card, Marketplace layout and Home Assistant
     runs-on: ubuntu-latest
     steps:
@@ -51,7 +54,6 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-test.txt
       - name: Set the calendar version from the tag
-        if: github.ref_type == 'tag'
         run: python3 tools/release_version.py "$GITHUB_REF_NAME"
       - run: npm ci
       - run: npm test
@@ -65,7 +67,6 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m pytest -q
       - name: Verify the version in both installers
-        if: github.ref_type == 'tag'
         run: python3 tools/release_version.py "$GITHUB_REF_NAME" --verify-archives
       - name: Distinguish the manual configuration-root ZIP
         run: mv zen-baan.zip zen-baan-manual.zip
