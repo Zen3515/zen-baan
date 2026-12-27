@@ -1,12 +1,11 @@
 # Zen Baan
 
-[![Home Assistant Marketplace](https://img.shields.io/badge/Marketplace-Integration-41BDF5?style=for-the-badge&logo=homeassistant&logoColor=white)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Zen3515&repository=zen-baan&category=integration)
-[![HACS custom repository](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/Zen3515/zen-baan#home-assistant-20256-through-202610-with-hacs)
-[![License](https://img.shields.io/github/license/Zen3515/zen-baan.svg?style=for-the-badge&color=yellow)](LICENSE)
-[![Latest release](https://img.shields.io/github/v/release/Zen3515/zen-baan?style=for-the-badge)](https://github.com/Zen3515/zen-baan/releases/latest)
-[![GitHub all releases](https://img.shields.io/github/downloads/Zen3515/zen-baan/total?style=for-the-badge&logo=appveyor)](https://github.com/Zen3515/zen-baan/releases)
+[![License](https://img.shields.io/github/license/zen3515/zen-baan.svg?style=for-the-badge&color=yellow)](LICENSE)
+[![Total GitHub release downloads](https://img.shields.io/github/downloads/zen3515/zen-baan/total?style=for-the-badge&logo=appveyor)][releases]
 
 Turn your own floor models into a Home Assistant dashboard. Switch floors, toggle lights and connect gate, vehicle or other GLB animations to entities. Use 3D on WebGL 2 devices or fixed images on older tablets.
+
+**[Open in Home Assistant Marketplace](https://my.home-assistant.io/redirect/marketplace_repository/?owner=Zen3515&repository=zen-baan&category=integration)** · **[Install with HACS](https://github.com/Zen3515/zen-baan#home-assistant-20256-through-202610-with-hacs)** · **[Manual installation](https://github.com/Zen3515/zen-baan#manual-installation)**
 
 **Install Zen Baan once per Home Assistant server.** The integration includes the dashboard card. You supply the house files and can use a different house on each card.
 
@@ -146,3 +145,5 @@ For a second property, add a sibling folder and a separate card with its own `ho
 ## License
 
 The Zen Baan integration and dashboard card are licensed under [GPL-3.0-or-later](LICENSE). The bundled Three.js code retains its MIT license and copyright notice.
+
+[releases]: https://github.com/Zen3515/zen-baan/releases
