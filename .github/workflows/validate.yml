@@ -1,0 +1,99 @@
+name: Check and release Zen Baan
+on:
+  push:
+    branches: ['**']
+    tags: ['v*.*.*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hacs:
+    name: Marketplace and HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: hacs/action@main
+        with:
+          category: integration
+          comment: "false"
+
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Set the calendar version from the tag
+        if: github.ref_type == 'tag'
+        run: python3 tools/release_version.py "$GITHUB_REF_NAME"
+      - uses: home-assistant/actions/hassfest@master
+
+  test:
+    name: Card, Marketplace layout and Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: requirements-test.txt
+      - name: Set the calendar version from the tag
+        if: github.ref_type == 'tag'
+        run: python3 tools/release_version.py "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm test
+      - run: npm run package
+      - name: Verify the checked-in dashboard bundle
+        run: |
+          if [ -n "$(git status --porcelain --untracked-files=all -- custom_components/zen_baan/www)" ]; then
+            echo 'Run npm run build and commit the full www folder.'
+            exit 1
+          fi
+      - run: python -m pip install -r requirements-test.txt
+      - run: python -m pytest -q
+      - name: Verify the version in both installers
+        if: github.ref_type == 'tag'
+        run: python3 tools/release_version.py "$GITHUB_REF_NAME" --verify-archives
+      - name: Distinguish the manual configuration-root ZIP
+        run: mv zen-baan.zip zen-baan-manual.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zen-baan-installers
+          path: |
+            zen_baan.zip
+            zen-baan-manual.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub release
+    needs: [test, hacs, hassfest]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: zen-baan-installers
+          path: dist
+      - name: Publish verified installers
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --title "Zen Baan $GITHUB_REF_NAME" zen_baan.zip zen-baan-manual.zip

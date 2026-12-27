@@ -1,0 +1,32 @@
+{
+  "name": "Courtyard",
+  "floors": [
+    {
+      "id": "ground",
+      "name": "Ground floor",
+      "model": "ground.glb",
+      "image": "ground-day.webp",
+      "night": "ground-night.webp",
+      "elevation": 0,
+      "gate": { "clip": "Gate_Open", "seconds": 2.4 },
+      "vehicle": { "clip": "Drive_Out", "seconds": 6.2 },
+      "zones": [
+        {
+          "id": "living", "name": "Living room",
+          "at": [2, 2.4, -1], "color": "#ffbc77", "radius": 5,
+          "overlay": "living.webp", "pin": [53, 37]
+        }
+      ]
+    },
+    {
+      "id": "loft",
+      "name": "Loft",
+      "model": "loft.glb",
+      "image": "loft-day.webp",
+      "elevation": 3,
+      "zones": [
+        { "id": "desk", "name": "Studio", "at": [1, 1.8, 2], "pin": [55, 54] }
+      ]
+    }
+  ]
+}

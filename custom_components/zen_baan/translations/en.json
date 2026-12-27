@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add Zen Baan",
+        "description": "Zen Baan adds a dashboard card and creates zen_baan/ next to configuration.yaml. Create a subfolder for each home, such as zen_baan/home/. Put house.json, floor models and images there. Enter just the folder name (home) in the card editor. Everyone signed in to this server can read the house files."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Zen Baan is already set up. Add another dashboard card for a different home."
+    }
+  }
+}

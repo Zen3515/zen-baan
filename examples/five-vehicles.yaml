@@ -1,0 +1,47 @@
+# Example for the five-vehicle GLB. Replace the placeholder entity IDs.
+# These clips move each vehicle independently. The cover supplies the gate state.
+type: custom:zen-baan-card
+house: home
+quality: auto
+animations:
+  - id: gate
+    floor: ground
+    clip: Gate_Open
+    reverse_clip: Gate_Close
+    entity: cover.front_gate
+    mode: position
+  - id: vehicle
+    floor: ground
+    name: SUV
+    clip: SUV_Drive_Out
+    reverse_clip: SUV_Reverse_In
+    entity: device_tracker.suv
+    mode: presence
+  - id: silver
+    floor: ground
+    name: Silver sedan
+    clip: SilverSedan_Drive_Out
+    reverse_clip: SilverSedan_Drive_In
+    entity: device_tracker.silver_sedan
+    mode: presence
+  - id: dark
+    floor: ground
+    name: Dark sedan
+    clip: DarkSedan_Drive_Out
+    reverse_clip: DarkSedan_Drive_In
+    entity: device_tracker.dark_sedan
+    mode: presence
+  - id: motorbike
+    floor: ground
+    name: Motorbike
+    clip: Motorbike_Drive_Out
+    reverse_clip: Motorbike_Drive_In
+    entity: device_tracker.motorbike
+    mode: presence
+  - id: scooter
+    floor: ground
+    name: Red scooter
+    clip: Scooter_Drive_Out
+    reverse_clip: Scooter_Drive_In
+    entity: device_tracker.scooter
+    mode: presence

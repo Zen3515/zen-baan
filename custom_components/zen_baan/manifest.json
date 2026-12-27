@@ -1,0 +1,15 @@
+{
+  "domain": "zen_baan",
+  "name": "Zen Baan",
+  "categories": ["diy_makers"],
+  "codeowners": ["@Zen3515"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/Zen3515/zen-baan",
+  "integration_type": "service",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Zen3515/zen-baan/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.7.0"
+}

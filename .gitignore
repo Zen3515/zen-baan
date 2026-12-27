@@ -1,0 +1,44 @@
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+private/
+*.zip
+# Generated from Zen Baan Studio's fictional starter. No personal house archives.
+!examples/courtyard.zip
+*.glb
+*.blend
+.DS_Store
+
+# Home Assistant data and local previews. Never publish a real floor plan.
+/zen_baan/
+/config/
+.storage/
+*.gltf
+*.ply
+*.splat
+*.webp
+*.html
+# Source templates contain no private house data.
+!tools/dev.html
+!tools/editor-preview.html
+!tools/room-preview.html
+**/house.json
+!examples/house.json
+.env
+.env.*
+
+# Local credentials, captures and private model data
+.aws/
+.codex/
+.agents/
+*.insv
+*.mp4
+*.blend[0-9]*
+*.spz
+*.sog
+*.ksplat
+*.safetensors
+secrets.yaml

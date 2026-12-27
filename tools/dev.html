@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zen Baan · Local preview</title><link rel="icon" href="data:,">
+<style>body{margin:0;background:#e7e9e6;display:grid;place-items:center;min-height:100vh}zen-baan-card{width:min(100%,1100px);box-shadow:0 15px 60px #27363217;border-radius:20px}</style>
+<zen-baan-card></zen-baan-card>
+<script type="module">
+import '/zen-baan.js';
+const card = document.querySelector('zen-baan-card');
+const params = new URLSearchParams(location.search);
+window.ha = {
+  states:{}, calls:[],
+  callApiRaw: (method,path,data,headers,signal)=>fetch('/api/'+path,{method,signal}),
+  async callService(...args) { this.calls.push(args); }
+};
+window.update = (entity_id,state,attributes={})=>{
+  ha.states[entity_id]={entity_id,state,attributes}; card.hass=ha;
+};
+window.settings = {
+  house:'preview',height:Math.max(420,Math.min(innerHeight-32,790)),
+  quality:params.get('quality')||'auto'
+};
+if(params.has('floor'))settings.default_floor=params.get('floor');
+card.setConfig(settings); card.hass=ha;
+</script></html>

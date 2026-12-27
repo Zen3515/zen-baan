@@ -1,0 +1,21 @@
+homeassistant==2026.12.2
+home-assistant-frontend==20261125.5
+pytest==9.2.0
+pytest-asyncio==1.5.0
+# Home Assistant services queried by the real dashboard in the optional browser test
+hassil==3.13.1
+gazetteer-matcher==1.1.0
+home-assistant-intents==2026.12.1
+ha-ffmpeg==3.2.2
+infrared-protocols==10.9.0
+rf-protocols==4.3.0
+aiohasupervisor==0.11.0
+numpy==2.3.2
+fnv-hash-fast==2.0.3
+PyTurboJPEG==1.8.3
+Pillow==13.0.0
+mutagen==1.48.1
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2
+# Repository resolution in the built-in Marketplace integration
+aiogithubapi==26.0.0

@@ -1,0 +1,25 @@
+# Replace these two example entity IDs with your own.
+type: custom:zen-baan-card
+house: home
+quality: auto
+animations:
+  - id: gate
+    floor: ground
+    name: Driveway gate
+    clip: Gate_Open
+    reverse_clip: Gate_Close
+    entity: cover.front_gate
+    mode: position
+    speed: 1
+    sync: true
+    control: false
+  - id: vehicle
+    floor: ground
+    name: SUV
+    clip: SUV_Drive_Out
+    reverse_clip: SUV_Reverse_In
+    entity: device_tracker.car
+    mode: presence
+    speed: 1
+    sync: true
+    control: false

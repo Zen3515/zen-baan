@@ -1,0 +1,27 @@
+type: custom:zen-baan-card
+house: home
+title: My home
+quality: auto
+lighting: auto
+default_floor: ground
+height: auto
+markers: show
+accent: "#276356"
+blur: 10
+# Unassigned controls are previews. For device control, map IDs from your house.json.
+# entities:
+#   living: light.living_room
+#   kitchen: light.kitchen
+#   bedroom: light.downstairs_bedroom
+#   carport: light.carport
+#   garden: light.garden
+#   main: light.primary_bedroom
+#   lounge: light.front_lounge
+#   rear: light.guest_bedroom
+#   meditation: light.meditation
+#   hall: light.hall
+#   baths: light.bathrooms
+#   balconies: light.balconies
+#   gate: cover.front_gate
+#   vehicle: device_tracker.car
+#   sun: sun.sun

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Zen Baan · Animation editor</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eaede9;color:#203831;font:14px/1.5 system-ui,sans-serif}
+main{width:min(1560px,100%);margin:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(395px,440px);gap:24px;padding:24px;align-items:start}
+article{position:sticky;top:24px;min-width:0}
+header{display:flex;align-items:center;gap:14px;margin:0 0 20px;flex-wrap:wrap}
+header b{font-size:22px;font-weight:600;letter-spacing:-.04em}
+header span{border:1px solid #c3d4ca;border-radius:22px;padding:3px 10px;color:#345f50;font-size:12px}
+zen-baan-editor,zen-baan-card,section{display:block;border-radius:20px;box-shadow:0 5px 28px #25332b0c;background:white}
+zen-baan-editor{padding:18px}section{margin-top:16px;padding:16px 20px}
+.controls{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:12px 0 8px}
+.controls label{display:flex;align-items:center;gap:8px;min-height:38px}
+.controls label:first-child{flex:auto}input{accent-color:#245f52}input[type=range]{width:95px;flex:1}
+small{font-size:13px;color:#5b706b}
+@media(max-width:860px){main{display:block;padding:12px}article{position:static;margin-bottom:14px}header{gap:8px;margin-bottom:12px}}
+</style>
+<main>
+<article>
+<header><b>Zen Baan</b><span>Offline simulation</span></header>
+<zen-baan-card></zen-baan-card>
+<section><strong>Simulated entities</strong>
+<div class="controls">
+<label>Gate <input type="range" id="gate" min="0" max="100" value="35"><output id="percent">35%</output></label>
+<label><input id="away" type="checkbox">Car away</label>
+<label><input id="on" type="checkbox">Switch on</label>
+</div>
+<small id="note" role="status">Apply a mapping to test it here. No devices are connected. Reload to reset.</small>
+</section>
+</article>
+<zen-baan-editor></zen-baan-editor>
+</main>
+<script>
+const assets=/* ASSETS */;
+const card=document.querySelector('zen-baan-card');
+const editor=document.querySelector('zen-baan-editor');
+const get=id=>document.getElementById(id);
+const ha={states:{},calls:[],async callService(...args){this.calls.push(args)}, async callApiRaw(method,path){
+ const name=path.split('/').slice(2).join('/'), data=assets[name];
+ if(!data)return new Response(null,{status:404});
+ if(typeof data!=='string')return new Response(JSON.stringify(data));
+ const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+ if(name.endsWith('.glb'))return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
+ const mime=name.endsWith('.png')?'image/png':name.endsWith('.webp')?'image/webp':'image/jpeg';
+ return new Response(bytes,{headers:{'Content-Type':mime}});
+}};
+// Only the entity picker is simulated. Home Assistant supplies its own form in production.
+customElements.define('ha-form',class extends HTMLElement{
+ set schema(v){this.fields=v;this.render()}
+ get schema(){return this.fields}
+ set data(v){this.values=v;this.render()}
+ render(){
+  if(this.fields?.[0]?.name!=='entity')return;
+  const label=document.createElement('label');label.textContent='Simulated entity';
+  const select=document.createElement('select');
+  select.append(new Option('Unassigned',''),...Object.keys(ha.states).map(id=>new Option(id,id)));
+  select.value=this.values?.entity||'';
+  select.onchange=()=>this.dispatchEvent(new CustomEvent('value-changed',{detail:{value:{entity:select.value}}}));
+  label.append(select);this.replaceChildren(label);
+ }
+});
+/* BUNDLE */
+function sync(){
+ const p=Number(get('gate').value);
+ get('percent').textContent=p+'%';
+ const update=(entity_id,state,attributes={})=>ha.states[entity_id]={entity_id,state,attributes};
+ update('cover.front_gate',p?'open':'closed',{current_position:p});
+ update('device_tracker.car',get('away').checked?'not_home':'home');
+ update('input_boolean.demo',get('on').checked?'on':'off');
+ card.hass=editor.hass=ha;
+}
+for(const el of document.querySelectorAll('section input'))el.oninput=sync;
+const cfg={house:'offline',quality:'balanced',height:Math.min(760,Math.max(360,innerHeight-305)),entities:{gate:'cover.front_gate',vehicle:'device_tracker.car'}};
+sync();card.setConfig(cfg);editor.setConfig(cfg);
+editor.addEventListener('config-changed',e=>{card.setConfig(e.detail.config);get('note').textContent='Applied to this preview. Reload to reset. No devices are connected.'});
+card.addEventListener('hass-more-info',e=>get('note').textContent='In Home Assistant this opens the device dialog for '+e.detail.entityId+'.');
+editor.tabs[0].disabled=true;
+editor.tabs[0].title='Home settings are available in Home Assistant';
+function start(){
+ if(editor.tabs[1].disabled)return requestAnimationFrame(start);
+ editor.tabs[1].click();
+}
+start();
+</script>
+</html>

@@ -1,0 +1,2 @@
+# Preserve the exact esbuild output, including whitespace in third-party GLSL.
+custom_components/zen_baan/www/*.js -text -whitespace linguist-generated=true

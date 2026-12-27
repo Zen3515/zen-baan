@@ -1,0 +1,245 @@
+// Optional end-to-end tests against a local house. No assets are stored in the repository.
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { serve } from '../tools/dev.mjs';
+import { launch } from '../tools/browser.mjs';
+const folder = process.argv[2],
+  shots = process.argv[3];
+if (!folder) throw Error('Pass the path to the private two-floor test fixture');
+const home = JSON.parse(await readFile(resolve(folder, 'house.json'), 'utf8'));
+const [ground, upper] = home.floors;
+const zone = ground.zones[0].id;
+const { server, url } = await serve(folder);
+const errors = [];
+async function check(noGL) {
+  const browser = await launch(noGL);
+  try {
+    const page = await browser.newPage({
+      viewport: noGL ? { width: 820, height: 600 } : { width: 1080, height: 760 },
+      reducedMotion: 'reduce',
+    });
+    page.setDefaultTimeout(12000);
+    const requests = [];
+    page.on('request', (r) => requests.push(r.url()));
+    page.on('pageerror', (e) => errors.push(e.stack.slice(0, 500)));
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text().slice(0, 320));
+    });
+    const shot = async (name) => {
+      if (!shots) return;
+      await mkdir(shots, { recursive: true });
+      await page.waitForTimeout(360);
+      await page.screenshot({ path: resolve(shots, name + '.png') });
+    };
+    const mode = noGL ? 'lite' : 'ultra';
+    const card = page.locator('zen-baan-card');
+    const ready = () => page.waitForFunction(() => !!document.querySelector('zen-baan-card').view);
+    await page.goto(url + '/?quality=' + (noGL ? 'auto' : 'ultra'));
+    await ready();
+    assert.equal(await card.locator('ha-card').getAttribute('data-quality'), mode);
+    assert.equal(await card.locator('footer button').count(), ground.zones.length);
+    await shot(noGL ? 'lite' : 'ground');
+    const gate = card.locator('[data-binding=gate]');
+    await gate.click();
+    assert.equal(await card.evaluate((c) => c.state.gate), 0);
+    await card.locator('.gate-confirm').click();
+    assert.equal(await card.evaluate((c) => c.state.gate), 1);
+    await gate.click();
+    await card.locator('.gate-confirm').click();
+    assert.equal(await card.evaluate((c) => c.state.gate), 0);
+    const first = card.locator('footer button').first();
+    await first.click();
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    const hidePreviews = card.getByRole('switch', { name: 'Hide unlinked buttons' });
+    const display = card.getByRole('button', { name: 'Display settings' });
+    await display.click();
+    assert.equal(await hidePreviews.isChecked(), false);
+    await hidePreviews.check();
+    await shot(mode + '-hidden');
+    await page.keyboard.press('Escape');
+    assert.equal(await card.locator('footer').isVisible(), false);
+    assert.equal(await card.locator('button[data-preview]:visible').count(), 0);
+    assert.equal(await card.evaluate((c, key) => c.state[key], zone), 1);
+    assert.deepEqual(await page.evaluate(() => ha.calls), []);
+    await page.reload();
+    await ready();
+    assert.equal(await first.isVisible(), false);
+    assert.equal(await card.evaluate((c, key) => c.state[key], zone), 1);
+    await display.click();
+    assert.equal(await hidePreviews.isChecked(), true);
+    await hidePreviews.uncheck();
+    await page.keyboard.press('Escape');
+    assert.equal(await first.isVisible(), true);
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    if (!noGL) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await card.evaluate((c) => {
+        c.floor.bindings.find((r) => r.id === 'gate').seconds = 0.45;
+        c.floor.bindings.find((r) => r.id === 'vehicle').seconds = 2.65;
+      });
+    }
+    await card.getByRole('button', { name: 'Preview drive' }).click();
+    if (!noGL) {
+      await page.waitForFunction(() => document.querySelector('zen-baan-card').state.vehicle > 0.2);
+      assert.equal(await card.evaluate((c) => c.state.gate), 1);
+      await page.waitForFunction(() => !document.querySelector('zen-baan-card').motion);
+      await shot('outside');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+    }
+    assert.match(await card.locator('.motion').textContent(), /Away/);
+    await card.getByRole('button', { name: 'Preview drive' }).click();
+    assert.match(await card.locator('.motion').textContent(), /Parked/);
+    await card.locator('nav button:not([data-floor^="@"])').last().click();
+    await ready();
+    assert.equal(await card.locator('footer [data-zone]').count(), upper.zones.length);
+    await shot(noGL ? 'lite-upper' : 'upper');
+    await card.locator('aside button').first().click();
+    await card.locator('aside button').first().click();
+    await first.click();
+    await card.locator('footer button').nth(4).click();
+    assert.equal(await card.locator('ha-card').getAttribute('data-sky'), 'night');
+    await shot(noGL ? 'lite-night' : 'night');
+    await card.locator('nav button:not([data-floor^="@"])').first().click();
+    await ready();
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await page.evaluate(() => ha.calls), []);
+    // A newly mapped entity must always win over the saved illustration.
+    await display.click();
+    await hidePreviews.check();
+    await page.keyboard.press('Escape');
+    await card.evaluate((c, z) => {
+      update('light.test', 'off');
+      update('cover.gate', 'opening', { current_position: 35 });
+      update('device_tracker.car', 'home');
+      update('sun.sun', 'below_horizon');
+      c.setConfig({
+        ...settings,
+        entities: { [z]: 'light.test', gate: 'cover.gate', vehicle: 'device_tracker.car' },
+      });
+    }, zone);
+    await ready();
+    assert.equal(await card.locator('.motion button').count(), 0);
+    assert.equal(await first.isVisible(), true);
+    assert.equal(await first.getAttribute('aria-pressed'), 'false');
+    assert.equal(await card.locator('footer button:visible').count(), 1);
+    assert.match(await card.locator('.motion').textContent(), /35%/);
+    await first.click();
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    await page.evaluate(() => {
+      update('light.test', 'on', { brightness: 98 });
+      update('device_tracker.car', 'not_home');
+    });
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    assert.match(await card.locator('.motion').textContent(), /Away/);
+    await page.evaluate(() => update('light.test', 'unavailable'));
+    assert.equal(await first.isDisabled(), true);
+    assert.equal(await first.isVisible(), true);
+    await display.click();
+    await hidePreviews.uncheck();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.evaluate(() => ha.calls), [
+      ['light', 'turn_on', { entity_id: 'light.test' }],
+    ]);
+    if (noGL) {
+      assert.ok(!requests.some((p) => /scene-.*js|\.glb|bake\.png/.test(p)));
+      assert.equal(await card.locator('canvas').count(), 0);
+      await page.setViewportSize({ width: 375, height: 644 });
+      await page.reload();
+      await ready();
+      await shot('compact');
+      assert.ok(await card.evaluate((c) => c.ui.scrollWidth <= c.ui.clientWidth));
+      // Older Lite houses may have only image pins and no room geometry.
+      await page.route('**/pins/house.json', (route) =>
+        route.fulfill({
+          json: {
+            floors: [{ id: 'ground', image: ground.image, zones: [{ id: 'lamp', pin: [50, 50] }] }],
+          },
+        }),
+      );
+      await card.evaluate((c) => c.setConfig({ house: 'pins', quality: 'lite' }));
+      await ready();
+      const pin = card.locator('.pin[data-zone=lamp]');
+      await pin.click();
+      await display.click();
+      await hidePreviews.check();
+      assert.equal(await pin.isVisible(), false);
+      assert.equal(await first.isVisible(), false);
+      assert.equal(await card.evaluate((c) => c.state.lamp), 1);
+      await hidePreviews.uncheck();
+      assert.equal(await pin.isVisible(), true);
+      assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Escape');
+    } else {
+      await card.locator('aside button').last().click();
+      await card.locator('#quality').selectOption('balanced');
+      await ready();
+      assert.equal(await card.locator('ha-card').getAttribute('data-quality'), 'balanced');
+      await card.locator('section button').click();
+      await card.locator('.camera button').first().click();
+      await card.locator('.camera button').last().click();
+      await card.evaluate((c) =>
+        c.stage
+          .querySelector('canvas')
+          .getContext('webgl2')
+          .getExtension('WEBGL_lose_context')
+          .loseContext(),
+      );
+      await card.locator('.poster').waitFor();
+      await ready();
+      assert.equal(await card.locator('ha-card').getAttribute('data-quality'), 'lite');
+    }
+    if (!noGL) {
+      // Exercise the plain GLB path without relying on baked attributes.
+      await page.route('**/plain/house.json', (route) =>
+        route.fulfill({
+          json: {
+            name: 'Second home',
+            floors: [
+              {
+                id: 'studio',
+                model: upper.model,
+                zones: [{ id: 'desk', name: 'Desk', at: [0, 1.5, 0] }],
+              },
+            ],
+          },
+        }),
+      );
+      await card.evaluate((c) => c.setConfig({ house: 'plain', quality: 'balanced' }));
+      await ready();
+      await first.click();
+      await page.waitForTimeout(300);
+      assert.equal(await card.locator('strong').textContent(), 'Second home');
+      assert.equal(await card.locator('nav button').count(), 0);
+      assert.equal(await card.locator('canvas').count(), 1);
+    }
+    assert.ok(
+      requests.every((r) => r.startsWith(url) || r.startsWith('blob:') || r.startsWith('data:')),
+    );
+    if (noGL && process.argv[4]) {
+      await page.goto(pathToFileURL(resolve(process.argv[4])).href);
+      await ready();
+      await card.locator('nav button:not([data-floor^="@"])').last().click();
+      await ready();
+      await first.click();
+      assert.equal(await first.getAttribute('aria-pressed'), 'true');
+      assert.equal(await card.locator('canvas').count(), 0);
+      console.log('Offline tablet preview OK');
+    }
+    console.log(
+      noGL ? 'WebGL disabled, Lite only' : 'Ultra, Balanced, lost-context fallback',
+      'OK',
+    );
+  } finally {
+    await browser.close();
+  }
+}
+try {
+  await check(false);
+  await check(true);
+  assert.deepEqual(errors, []);
+} finally {
+  server.close();
+  if (errors.length) console.error(errors);
+}

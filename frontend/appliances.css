@@ -1,0 +1,342 @@
+/* Appliance overview and device close-ups. */
+aside .appliance-menu {
+  order: -1;
+  position: relative;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 40px;
+}
+.appliance-count {
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  background: var(--zen);
+  color: #fff;
+  border-radius: 20px;
+  font-size: 11px;
+}
+@media (max-width: 1040px) {
+  aside .appliance-menu span {
+    display: none;
+  }
+  aside .appliance-menu {
+    padding: 0;
+  }
+  .appliance-count {
+    position: absolute;
+    right: -4px;
+    top: -5px;
+  }
+}
+.has-appliances.compact .identity {
+  max-width: calc(100% - 136px);
+}
+.has-appliances.compact .appliance-menu span {
+  display: none;
+}
+.has-appliances.compact .appliance-menu {
+  padding: 0;
+}
+.has-appliances.compact .appliance-count {
+  position: absolute;
+  right: -4px;
+  top: -5px;
+}
+.appliances {
+  --muted: #586d65;
+  --accent: #1e6154;
+  --on: #d7eee5;
+  --flat: #fcfcf8;
+  --pale: #eff1eb;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  padding: 20px;
+  border: 1px solid var(--line);
+  width: min(430px, calc(100vw - 24px));
+  border-radius: 24px;
+  box-shadow: 0 24px 86px #091f2933;
+  max-height: calc(100dvh - 28px);
+  overscroll-behavior: contain;
+}
+.appliances::backdrop {
+  background: #17252161;
+  backdrop-filter: blur(3px);
+}
+[data-sky='night'] .appliances {
+  --muted: #bccdce;
+  --accent: #ace6cf;
+  --on: #214b43;
+  --flat: #263541;
+  --pale: #344552;
+}
+.a-head,
+.a-top,
+.a-actions,
+.a-request > div {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.a-head {
+  justify-content: space-between;
+  margin: 0 0 14px;
+}
+.appliances button {
+  border-radius: 12px;
+  min-height: 42px;
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--ink);
+}
+.a-head button {
+  background: var(--flat);
+  border: 1px solid var(--line);
+  width: 42px;
+}
+.appliances h2,
+.appliances h3,
+.appliances p {
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.appliances h2 {
+  font-size: 23px;
+  font-weight: 650;
+}
+.appliances h3 {
+  font-size: 16px;
+  line-height: 1.31;
+}
+.appliances p,
+.a-room,
+.a-meta {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.a-room {
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+.a-meta {
+  margin-top: 3px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.a-list {
+  display: grid;
+  gap: 10px;
+}
+.a-item,
+.a-request {
+  padding: 14px 14px 8px;
+  background: var(--flat);
+  border: 1px solid var(--line);
+  border-radius: 17px;
+}
+.a-item.chosen {
+  border-color: var(--accent);
+}
+.a-top {
+  align-items: flex-start;
+}
+.a-art {
+  display: grid;
+  place-items: center;
+  background: var(--pale);
+  width: 57px;
+  aspect-ratio: 1;
+  flex: none;
+  border-radius: 14px;
+  align-self: center;
+}
+.a-art svg {
+  width: 47px;
+  height: 47px;
+  fill: initial;
+  stroke: none;
+}
+.a-item:not([data-state='on']) .a-glow {
+  opacity: 0;
+}
+.a-item[data-state='on'] .a-art {
+  background: var(--on);
+}
+.a-item[data-machine='stove'][data-state='on'] .a-art {
+  background: #fae6cf;
+}
+.a-copy {
+  min-width: 0;
+  flex: 1;
+}
+.a-status {
+  border-radius: 9px;
+  padding: 5px 8px;
+  background: var(--pale);
+  color: var(--muted);
+  max-width: 32%;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.a-item[data-state='on'] .a-status {
+  color: var(--accent);
+  background: var(--on);
+}
+.a-item[data-machine='stove'][data-state='on'] .a-status {
+  color: #8d3516;
+  background: #ffddbf;
+}
+.a-actions {
+  margin-top: 11px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  gap: 5px;
+}
+.a-actions button {
+  padding: 0 9px;
+  color: var(--accent);
+}
+.a-actions button svg {
+  width: 17px;
+  height: 17px;
+}
+.a-actions .a-power {
+  margin-left: auto;
+  background: var(--zen);
+  color: #fff;
+  padding: 0 13px;
+}
+.a-item[data-state='on'] .a-power {
+  color: var(--ink);
+  background: var(--pale);
+}
+.a-request {
+  padding: 20px;
+}
+.a-request p {
+  margin: 10px 0 20px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.a-request button {
+  flex: 1;
+  background: var(--pale);
+}
+.a-request button:last-child {
+  background: var(--zen);
+  color: white;
+}
+.appliances button.a-power:hover:not(:disabled),
+.a-request button:last-child:hover {
+  color: white;
+  background: #164d42;
+}
+.a-message:empty {
+  display: none;
+}
+.appliances .a-message {
+  padding: 14px 4px 0;
+}
+@media (max-width: 460px) {
+  .appliances {
+    padding: 14px;
+    border-radius: 20px;
+  }
+  .a-item {
+    padding: 12px 10px 6px;
+  }
+  .a-top {
+    gap: 9px;
+  }
+  .a-art {
+    width: 46px;
+    border-radius: 11px;
+  }
+  .a-art svg {
+    width: 39px;
+    height: 39px;
+  }
+  .appliances h3 {
+    font-size: 15px;
+  }
+  .a-actions button {
+    padding: 0 5px;
+    min-height: 44px;
+  }
+  .a-actions .a-power {
+    padding: 0 10px;
+  }
+  .a-status {
+    padding: 4px 6px;
+  }
+}
+.fixture-focus .rooms .room,
+.fixture-focus .rooms .heat {
+  display: none;
+}
+[data-appliance='washer'][data-power='on']:is(.device, .appliance-pin),
+[data-appliance='dishwasher'][data-power='on']:is(.device, .appliance-pin) {
+  background: #caf1e7;
+  color: #104a3e;
+  box-shadow: 0 0 0 2px #317d674a;
+}
+footer [data-appliance='dishwasher'][data-power='on'] svg,
+footer [data-appliance='washer'][data-power='on'] svg {
+  color: #179883;
+}
+.has-appliances.focused
+  .room-dock
+  .device:is([data-appliance='stove'], [data-appliance='washer'], [data-appliance='dishwasher']) {
+  margin: 0 6px;
+  width: auto;
+  max-width: 204px;
+  min-height: 58px;
+  border-radius: 17px;
+  gap: 10px;
+  justify-content: flex-start;
+  padding: 8px 15px;
+}
+.has-appliances.focused .room-dock [data-appliance]:not([data-appliance='tv']) .caption {
+  position: static;
+  max-width: 146px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: normal;
+  text-align: left;
+  color: inherit;
+  box-shadow: none;
+  background: none;
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+.has-appliances.focused .room-dock .room:has([data-appliance]:not([data-appliance='tv'])) {
+  gap: 10px;
+}
+@media (max-width: 399px) {
+  .appliances button {
+    font-size: 12px;
+  }
+  .a-actions {
+    gap: 2px;
+  }
+  .a-actions button {
+    padding: 0 7px;
+    min-width: 0;
+  }
+  .a-actions .a-power {
+    padding: 0 10px;
+  }
+}

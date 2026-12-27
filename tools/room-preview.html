@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zen Baan · Offline room preview</title>
+<style>html,body{margin:0;background:#101922;color-scheme:dark}</style>
+<zen-baan-card></zen-baan-card>
+<script>
+/* BUNDLE */
+const assets=/* ASSETS */;
+const card=document.querySelector('zen-baan-card');
+const home=assets['house.json'], params=new URLSearchParams(location.search);
+const states={};
+const ha={states,themes:{darkMode:params.get('theme')!=='light'},config:{unit_system:{temperature:'°C'}},
+async callService(domain,service,{entity_id,temperature,hvac_mode}){
+ if(entity_id==='switch.gate_demo'){
+   setTimeout(()=>{mock('binary_sensor.gate_demo',states['binary_sensor.gate_demo'].state==='on'?'off':'on');card.hass=ha;},3000);
+   return;
+ }
+ const was=states[entity_id];
+ const attributes={...was.attributes};
+ if(hvac_mode)attributes.hvac_action=hvac_mode==='cool'?'cooling':hvac_mode;
+ if(temperature!=null)attributes.temperature=temperature;
+ states[entity_id]={...was,attributes,state:hvac_mode??(domain==='climate'?was.state:was.state==='on'?'off':'on')};
+ card.hass=ha;
+}, async callApiRaw(method,path){
+ const name=path.split('/').slice(2).join('/'), data=assets[name];
+ if(!data)return new Response(null,{status:404});
+ if(typeof data!=='string')return new Response(JSON.stringify(data));
+ const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+ if(name.endsWith('.glb'))return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')));
+ return new Response(bytes,{headers:{'Content-Type':name.endsWith('.png')?'image/png':'image/webp'}});
+}};
+const entities={}, controls=[], devices={}, tyres={}, room_lights={};
+if(home.floors[0].rooms.some(r=>r.id==='living')){
+ devices.living={tv:'binary_sensor.tv_demo',media_player:'media_player.living_demo'};
+ room_lights.living='living_spots';
+ mock(devices.living.tv,'on');
+ mock(devices.living.media_player,'playing');
+}
+if(home.floors[0].rooms.some(r=>r.id==='kitchen')){
+ devices.kitchen={stove:'binary_sensor.stove_demo'};
+ mock(devices.kitchen.stove,'on');
+}
+for(const [i,v] of (home.floors[0].vehicles||[]).slice(0,3).entries()){
+ tyres[v.node]={};
+ for(const [j,k] of ['fl','fr','rl','rr'].entries()){
+   const id='sensor.car_'+i+'_'+k;
+   tyres[v.node][k]=id;
+   mock(id,String([32.1,32.3,31.8,31.9][j]+i),{unit_of_measurement:'psi'});
+ }
+}
+const vehicle_names={};
+if(home.floors[0].vehicles?.some(v=>v.node==='Motorbike')){
+ vehicle_names.Motorbike='Touring bike';
+ tyres.Motorbike={front:'sensor.bike_front',rear:'sensor.bike_rear'};
+ mock(tyres.Motorbike.front,'2.4',{unit_of_measurement:'bar'});
+ mock(tyres.Motorbike.rear,'2.6',{unit_of_measurement:'bar'});
+}
+if(home.floors.some(f=>f.gate?.clip)){
+  entities.gate='binary_sensor.gate_demo';
+  entities.gate_switch='switch.gate_demo';
+  mock(entities.gate,'off');mock(entities.gate_switch,'off');
+}
+if(home.floors.some(f=>f.vehicle?.clip)){
+  entities.vehicle='binary_sensor.parking_demo';
+  mock(entities.vehicle,'on');
+  // Only the offline demo includes a simulated change to the presence sensor.
+  card.shadowRoot.addEventListener('click',e=>{
+    if(!e.target.closest('[data-binding=vehicle]'))return;
+    if(!card.state.gate||card.commands.gate)return card.notice('Open the gate first, then tap the car to simulate a presence change.');
+    mock(entities.vehicle,states[entities.vehicle].state==='on'?'off':'on');card.hass=ha;
+  });
+}
+function mock(entity_id,state,attributes={}){states[entity_id]={entity_id,state,attributes}}
+const time=seconds=>new Date(Date.now()+seconds*1000).toISOString();
+mock('sun.sun','below_horizon',{elevation:-14,next_dawn:time(8*3600+338),next_rising:time(8*3600+1690),next_setting:time(20*3600),next_dusk:time(20*3600+1380)});
+home.floors.forEach((f,i)=>{
+ const rooms=f.rooms.filter(r=>f.zones.some(z=>z.room===r.id));
+ const use=rooms.filter(r=>Math.hypot(r.bounds[2]-r.bounds[0],r.bounds[3]-r.bounds[1])>2.22);
+ for(const [j,r] of use.entries()){
+   const z=f.zones.find(z=>z.room===r.id);
+   entities[z.id]='light.'+z.id;
+   mock(entities[z.id],j===2?'off':'on',{friendly_name:z.name});
+ }
+ for(const z of f.zones.filter(z=>z.emitter)){
+   entities[z.id]='light.'+z.id;
+   mock(entities[z.id],'on',{friendly_name:z.name});
+   if(z.rgb){
+     mock(entities[z.id],'on',{friendly_name:z.name,effect:'Aurora',rgb_color:[255,105,180]});
+   }
+ }
+ if(!use.length)return;
+ const entity='climate.demo_'+i;
+ mock(entity,'cool',{friendly_name:'Air conditioning',temperature:24,current_temperature:25.5,min_temp:17,max_temp:30,target_temp_step:0.5,hvac_modes:['off','cool','dry','fan_only'],hvac_action:'cooling'});
+ controls.push({entity,rooms:use.filter(r=>r.id!=='porch').slice(0,2).map(r=>r.id),action:'climate',name:'Air conditioning'});
+});
+// This demonstration uses fixed crops of the existing floor image. No cameras are accessed.
+const cameras={}, demoAngles={};
+const views=[
+ ['living','Sofa',.429,.509,3.8],['living','TV wall',.495,.46,4.4],
+ ['kitchen','Cooktop',.726,.384,4.6],['kitchen','Dining side',.72,.44,3.8],
+ ['carport','Driveway',.315,.686,2.5],['carport','Gate',.229,.683,3.3]
+];
+for(const [room,label,x,y,zoom] of views){
+ if(!home.floors[0].rooms.some(r=>r.id===room))continue;
+ const ids=cameras[room]??=[];
+ const id='camera.'+room+'_'+ids.length;
+ ids.push(id);
+ mock(id,'idle',{friendly_name:label});
+ demoAngles[id]={x,y,zoom};
+}
+window.loadCardHelpers=async()=>({createCardElement(config){
+ const el=document.createElement('div');
+ const {x,y,zoom}=demoAngles[config.entity];
+ el.dataset.demoFeed=config.entity;
+ el.dataset.view=config.camera_view;
+ el.style.cssText='position:absolute;inset:0;overflow:hidden;background:#1f303d';
+ const image=document.createElement('img');
+ image.alt='Simulated view using the floor model';
+ image.src='data:image/webp;base64,'+assets[home.floors[0].image];
+ image.style.cssText='position:absolute;display:block;width:'+zoom*100+'%;left:'+(50-x*zoom*100)+'%;top:50%;transform:translateY(-'+y*100+'%)';
+ const flag=document.createElement('span');
+ flag.style.cssText='position:absolute;top:12px;left:12px;color:white;font-size:12px;border-radius:8px;padding:5px 9px;background:#101922ce';
+ flag.textContent='Demo · Model view';
+ el.append(image,flag);
+ return el;
+}});
+card.setConfig({cameras,house:'preview',title:(home.name||'Home')+' · Demo',height:'fullscreen',quality:params.get('quality')||'auto',lighting:params.get('sky')||'auto',entities,controls,devices,tyres,room_lights,vehicle_names});
+card.hass=ha;
+if(devices.kitchen){
+ const sim=document.createElement('button');
+ const change=()=>{
+   const id=devices.kitchen.stove;
+   mock(id,states[id].state==='on'?'off':'on');
+   card.hass=ha;
+   sim.textContent='Demo · Turn kitchen stove '+(states[id].state==='on'?'off':'on');
+ };
+ sim.textContent='Demo · Turn kitchen stove off';
+ sim.onclick=()=>{change();card.showSettings(false)};
+ sim.style.cssText='margin-top:8px;padding:0 12px;border-radius:10px;background:var(--line)';
+ card.el('section').append(sim);
+}
+card.addEventListener('hass-more-info',e=>card.notice(e.detail.entityId===devices.kitchen?.stove?'Offline demo · Use Display settings to simulate the stove.':'Offline demo · Device details open in Home Assistant.'));
+</script>
+</html>
