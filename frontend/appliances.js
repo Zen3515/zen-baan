@@ -1,3 +1,4 @@
+import { getAsset } from './model.js';
 import { control, icon } from './ui.js';
 import { moreInfo, powerState } from './devices.js';
 
@@ -105,6 +106,10 @@ export class AppliancePanel {
     this.header = d.querySelector('.a-head');
     this.header.append(control('close', 'Close appliances', () => d.close()));
     this.list = d.querySelector('.a-list');
+    this.tabs = el('div', 'a-tabs');
+    this.tabs.setAttribute('role', 'group');
+    this.tabs.setAttribute('aria-label', 'Choose appliance');
+    this.list.before(this.tabs);
     this.summary = this.header.querySelector('p');
     this.message = d.querySelector('.a-message');
     this.request = d.querySelector('.a-request');
@@ -125,7 +130,13 @@ export class AppliancePanel {
   clear() {
     this.dialog.close();
     this.reset(false);
+    for (const row of this.rows) {
+      row.request?.abort();
+      if (row.url) URL.revokeObjectURL(row.url);
+    }
     this.rows = [];
+    this.selected = null;
+    this.tabs.replaceChildren();
     this.list.replaceChildren();
     for (const p of this.waiting.values()) clearTimeout(p.timer);
     this.waiting.clear();
@@ -142,6 +153,14 @@ export class AppliancePanel {
             label = deviceTitle(k, room);
           const row = { k, floor, room, fields, label, id: fields[k] };
           this.rows.push(row);
+          const tab = (row.tab = control(
+            '',
+            label + ' · ' + room.name,
+            () => this.select(row),
+            { stove: 'Hob', dishwasher: 'Dishwasher', washer: 'Washer' }[k],
+          ));
+          tab.dataset.selectMachine = k;
+          this.tabs.append(tab);
           const item = (row.item = el('article', 'a-item'));
           item.dataset.machine = k;
           const top = el('div', 'a-top'),
@@ -152,10 +171,11 @@ export class AppliancePanel {
           row.text = el('div', 'a-meta');
           copy.append(
             el('div', 'a-room', (floor.short_name || floor.name) + ' · ' + room.name),
-            el('h3', '', label),
             row.text,
           );
-          top.append(art, copy, row.status);
+          row.art = art;
+          row.art.setAttribute('aria-hidden', 'true');
+          top.append(copy, row.status);
           const actions = el('div', 'a-actions');
           const locate = control(
             'locate',
@@ -175,26 +195,93 @@ export class AppliancePanel {
           row.power = control('power', 'Power', () => this.change(row), 'Power');
           row.power.className = 'a-power';
           actions.append(locate, row.details, row.power);
-          item.append(top, actions);
+          item.append(art, top, actions);
           this.list.append(item);
         }
+    if (this.rows.length > 1)
+      for (const row of this.rows) {
+        if (this.rows.some((other) => other !== row && other.k === row.k))
+          row.tab.textContent =
+            row.label + ' · ' + (row.floor.short_name || row.floor.name) + ' ' + row.room.name;
+      }
+    this.tabs.hidden = this.rows.length < 2;
     this.button.hidden = !this.rows.length;
     this.card.ui.classList.toggle('has-appliances', !!this.rows.length);
     this.sync();
   }
-  has(k, id) {
-    return this.rows.some((r) => r.k === k && r.id === id);
+  at(floor, view, x, y, focused) {
+    let nearest,
+      distance = Infinity;
+    for (const row of this.rows) {
+      if (
+        row.floor.id !== floor.id ||
+        (focused && focused.id !== row.room.id) ||
+        (!row.id && this.card.hideUnlinked)
+      )
+        continue;
+      const [a, b, c] = row.room.fixtures[row.k];
+      const [u, v] = view.project([a, b + floor.elevation, c]);
+      const [p, q] = view.project([a + 0.38, b + floor.elevation, c]);
+      const d = Math.hypot(u - x, v - y);
+      if (d < distance && d < Math.max(12, Math.min(68, Math.hypot(p - u, q - v)))) {
+        nearest = row;
+        distance = d;
+      }
+    }
+    return nearest;
   }
-  show(k, id) {
+  find(k, id, roomId) {
+    return this.rows.find((r) => r.k === k && r.id === id && (!roomId || r.room.id === roomId));
+  }
+  has(k, id, roomId) {
+    return !!this.find(k, id, roomId);
+  }
+  show(k, id, roomId) {
+    const row =
+      this.find(k, id, roomId) ||
+      this.rows.find((r) => r.room.id === this.card.rooms?.current?.id) ||
+      this.rows.find((r) => r.floor.id === this.card.index) ||
+      this.rows[0];
+    if (!row) return;
     this.card.showSettings(false);
-    this.message.textContent = '';
     this.reset(false);
-    const r = this.rows.find((r) => r.k === k && r.id === id);
-    for (const row of this.rows) row.item.classList.toggle('chosen', row === r);
-    this.sync();
+    this.select(row);
     if (!this.dialog.open) this.dialog.showModal();
     this.dialog.scrollTop = 0;
-    if (r) r.item.scrollIntoView({ block: 'nearest' });
+  }
+  select(row) {
+    if (this.target) return;
+    this.selected = row;
+    this.header.querySelector('h2').textContent = row.label;
+    this.message.textContent = '';
+    for (const r of this.rows) {
+      r.item.hidden = r !== row;
+      r.tab.setAttribute('aria-pressed', r === row);
+    }
+    this.sync();
+    this.picture(row);
+  }
+  async picture(row) {
+    const name = row.room.appliance_images?.[row.k];
+    if (!name || row.request || row.url) return;
+    const request = (row.request = new AbortController());
+    try {
+      const response = await getAsset(this.card.ha, this.card.cfg.house, name, request.signal);
+      const blob = await response.blob();
+      if (request.signal.aborted) return;
+      row.url = URL.createObjectURL(blob);
+      const photo = new Image();
+      photo.alt = '';
+      photo.src = row.url;
+      await photo.decode();
+      if (!request.signal.aborted) row.art.replaceChildren(photo);
+    } catch {
+      // Keep the built-in illustration for an older or incomplete house.
+      if (row.url) URL.revokeObjectURL(row.url);
+      row.url = null;
+    } finally {
+      row.request = null;
+    }
   }
   async locate(row) {
     const c = this.card;
@@ -206,6 +293,7 @@ export class AppliancePanel {
   reset(restore) {
     const r = this.target?.row;
     this.target = null;
+    this.tabs.hidden = this.rows.length < 2;
     this.list.hidden = false;
     this.request.hidden = true;
     if (restore) r?.power.focus();
@@ -221,6 +309,7 @@ export class AppliancePanel {
     }
     const busy = this.waiting.has(id);
     row.item.dataset.state = power === true ? 'on' : power === false ? 'off' : 'unknown';
+    row.tab.dataset.state = row.item.dataset.state;
     row.status.textContent = busy ? 'Waiting…' : status;
     row.text.textContent = !id
       ? 'Link in Devices'
@@ -245,6 +334,7 @@ export class AppliancePanel {
     this.count.textContent = n;
     this.count.hidden = !n;
     this.button.title = 'Appliances · ' + n + ' on';
+
     this.summary.textContent =
       (this.card.appliancePreview ? 'Preview · ' : '') + n + ' of ' + this.rows.length + ' on';
     if (this.target && !this.valid(this.target)) {
@@ -281,6 +371,7 @@ export class AppliancePanel {
         : 'This changes power only. No program is selected.');
     this.confirm.textContent = verb;
     this.confirm.setAttribute('aria-label', verb);
+    this.tabs.hidden = true;
     this.list.hidden = true;
     this.request.hidden = false;
     this.message.textContent = '';

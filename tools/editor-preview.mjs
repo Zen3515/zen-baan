@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
-import { manifest, exteriorImages } from '../frontend/model.js';
+import { floorLights, manifest, exteriorImages } from '../frontend/model.js';
 
 const [, , dir, output] = process.argv;
 if (!output?.endsWith('.html')) throw Error('Pass a private house and a new .html filename.');
@@ -20,12 +20,13 @@ if (home.exterior) {
 for (const f of home.floors) {
   for (const name of [
     f.model,
+    ...f.rooms.flatMap((r) => Object.values(r.appliance_images || {})),
     ...(f.vehicles || []).map((v) => v.inspection?.image),
     f.image,
     f.bake?.map,
     f.dusk,
     f.night,
-    ...f.zones.map((z) => z.overlay),
+    ...floorLights(f).map((z) => z.overlay),
     f.gate?.overlay,
     f.vehicle?.overlay,
     ...Object.values(f.vehicle?.away || {}),

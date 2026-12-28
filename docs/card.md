@@ -158,7 +158,7 @@ Update the integration and restart Home Assistant. Refresh the dashboard on each
 
 ## Devices
 
-Open **Devices** in the visual editor. Select a room or outdoor area to assign cameras, overview lights, a stove or a TV. Choose a vehicle, enter an optional display name and select any wheel sensors. Renaming changes the tyre heading and associated animation badge without changing clips, model node IDs or entity mappings. Save the card once the mappings are complete.
+Open **Devices** in the visual editor. Select a room or outdoor area to assign cameras, overview lights, a stove or a TV. Choose a vehicle, enter an optional display name and select wheel sensors and optional vehicle details. Renaming changes the tyre heading and associated animation badge without changing clips, model node IDs or entity mappings. Save the card once the mappings are complete.
 
 - **Turn on from overview** accepts one or more circuits or extra lights. Without a selection, an unlit bulb only focuses the room. A lit room bulb turns off active controllable lights. The bulb beside the room selector performs the same action in focus. Tap the room itself to focus without operating anything. In 3D, taps use the visible model surface, with a floor-plane fallback. Lite uses room bounds projected onto the fixed camera.
 - **Unlinked lights** carry an amber **!** in the lower strip and focused controls. The overview room bulb and room switch carry it if any circuit is unlinked. A tap on an unlinked bulb changes the rendering locally. A linked entity that is unavailable stays disabled. Link a circuit in **Home** to remove the badge.
@@ -166,9 +166,12 @@ Open **Devices** in the visual editor. Select a room or outdoor area to assign c
 - **Cameras** accepts multiple `camera.*` entities per room. Select the first camera, then **Add entity** to include more. A camera may appear in multiple areas. The viewer uses names from Home Assistant and the order configured for that room. Only mapped areas appear.
 - **Viewing cameras**. Tap **Cameras** in the overview to pick a room or area, or open it while focused on a mapped room to go there directly. The count shows distinct cameras across the house in overview and cameras for that room in focus. Swipe horizontally on the picture, press the arrow keys or select a name to change cameras. The area selector also reaches other floors. **Camera details** opens Home Assistant. Close or press Escape to restore the prior floor and focus.
 - **Playback** uses Home Assistant’s [Picture entity card](https://www.home-assistant.io/dashboards/picture-entity/) with live mode requested. Actual streaming depends on the camera and Home Assistant setup. Choose **Snapshot** to use stills instead. Outside Lovelace a snapshot can be refreshed manually. Only the active feed is mounted. Switching, hiding or closing the viewer disconnects the previous feed. Camera mappings contain entity IDs only. Leave credentials and stream addresses in the camera integration.
-- **TV** accepts a power sensor or a media player. For separate devices, set **TV · power status** to the sensor and **TV · hold for details** to the media player. A media player alone provides both. The overview icon focuses the room. Tap the focused button for the state entity. Hold for half a second or use Shift+Enter for the player’s [Home Assistant details](https://www.home-assistant.io/dashboards/actions/). Neither gesture toggles power.
-- **Tyres** appears on floors with mapped vehicle sensors. The diagram shows the front at the top. Cars have FL, FR, RL and RR selectors. Motorcycles and scooters have Front and Rear. Vehicles without mapped wheels are omitted, even when named. Tap a reading for details. Unmapped wheels stay blank, unavailable readings show a dash and zero stays zero. Readings keep their units and show at most one decimal place.
+- **TV** accepts a power sensor or a media player. For separate devices, set **TV · power status** to the sensor and **TV · hold for details** to the media player. A media player alone provides both. The overview icon focuses the room. A TV with a model position but no linked entity has a local preview button in room focus. For a linked TV, tap the focused button for the state entity. Hold for half a second or use Shift+Enter for the player’s [Home Assistant details](https://www.home-assistant.io/dashboards/actions/). Neither gesture toggles power.
+- **Tyres** appears on floors with mapped vehicle sensors. The diagram shows the front at the top. Cars have FL, FR, RL and RR selectors. Motorcycles and scooters have Front and Rear. Link at least one wheel or vehicle sensor to enable a vehicle. The button reads **Vehicles** if any of the visible vehicles has no wheel pressure sensors. Tap a reading for details. Unmapped wheels stay blank, unavailable readings show a dash and zero stays zero. Readings keep their units. The display rounds pressure to one decimal place for cars and up to two for motorcycles.
 - **Individual vehicle view** opens when you select a name or diagram under **Tyres** or tap a mapped vehicle in the floor overview. Drag to rotate the model in 3D. Dashed lines indicate wheels on the far side. Use the arrows to change vehicles, the tyre button to return to the list and the back arrow to return to the house. The view shows the parked model even when the vehicle is away.
+
+- **Vehicle details** accepts read-only sensors. Battery and estimated range appear only on the selected car. For a motorcycle, the engine, handlebar and temperature readings follow the model as it rotates. Add front or rear tyre temperature and TPMS sensor battery percentages independently. Use the individual view for these readings. No entity IDs are inferred from vehicle names.
+- **Distance and speed** use km and km/h. The card converts miles, mph and m/s when Home Assistant reports those units. Supply percent sensors for battery and throttle, volts for the engine battery and rpm for engine speed. Temperatures retain °C or °F. The fuel rate uses the original sensor unit. Missing and unavailable detail readings stay hidden. Zero remains visible.
 
 For YAML, merge the relevant card fields, replacing example IDs. Each vehicle key is its case-sensitive GLB node name from `vehicles` or `vehicle.node`. Each room accepts one circuit ID, an additional `light.*` control or a list of those values.
 
@@ -197,14 +200,37 @@ tyres:
   Motorbike:
     front: sensor.bike_front
     rear: sensor.bike_rear
+vehicle_sensors:
+  SUV:
+    battery: sensor.traction_battery
+    range: sensor.range_remaining
+  Motorbike:
+    speed: sensor.wheel_speed
+    rpm: sensor.engine_rpm
+    throttle: sensor.throttle
+    coolant: sensor.water_temperature
+    intake: sensor.inlet_air_temperature
+    gear: sensor.gear
+    voltage: sensor.ecu_battery_voltage
+    fuel_rate: sensor.engine_fuel_rate
+    front_temp: sensor.front_tyre_temperature
+    front_battery: sensor.front_tpms_battery
+    rear_temp: sensor.rear_tyre_temperature
+    rear_battery: sensor.rear_tpms_battery
 vehicle_names:
   Motorbike: Touring bike
   SUV: Family car
 ```
 
+In room focus, the light buttons stay together at the center. TV, stove, washer, dishwasher, tower fan and purifier controls follow their model positions. Swing sits beside the fan button. If space is tight, a line connects a displaced control to its appliance. The bottom strip keeps all visible controls available when you zoom in or pan away.
+
 For model authors, a room can include `"fixtures": {"tv": [x, y, z]}` in floor-relative scaled coordinates and `"surfaces": {"tv": [width, height, yawDegrees]}`. A TV faces +Z at yaw zero. A `stove` surface lies horizontally, with height representing depth. Position each surface just above the screen or hob. Without these fields the controls use the room center. Geometry never supplies entity IDs or selects a service. Mark two-wheel vehicles with `"wheels": 2`.
 
 ### Appliances, fans and pumps
+
+Tap a supported hob, dishwasher or washer on the floor or its control to open a dedicated view. The **Appliances** shortcut opens the device in the focused room or the first one on the current floor when available. Select another device using the buttons at the top. **Locate** focuses its room, **Details** opens the linked entity, and supported power changes still require confirmation.
+
+Optional room metadata such as `"appliance_images": {"washer": "washer.webp"}` uses a local WebP image for the appliance. Place it next to the house manifest. The card falls back to a built-in illustration if a picture is missing.
 
 **Devices** shows fields for the selected room based on its `house.json` geometry. Keep Home Assistant entity IDs in the card. Use the same room and circuit IDs you exported.
 
@@ -237,6 +263,7 @@ light_modes:
 Optional fields for hand-authored models and post-export scripts follow the same coordinate conventions as the rest of the manifest.
 
 - A room’s `fixture_hide` maps a fixture key to GLB name prefixes. For example, `"fixture_hide": {"washer": ["Upper shelf"]}` hides the shelf only during that appliance’s close-up.
+- Use `fixtures.tower_fan` and `fixtures.purifier` for positions in both 3D and Lite. Each is an `[x, y, z]` point relative to the floor. In 3D the card can also locate the named `air_devices` objects automatically. Controls without a position stay in the center row.
 - For LED dots on the tower and purifier, add `"indicators": {"tower": [[0, 1, 0, 0.01]]}` inside `air_devices`. Each entry is local X, Y, Z and radius in model units.
 - A floor’s `"ambient_clips": ["FishLoop"]` repeats named GLB clips in 3D without an entity. Explicit animation bindings take precedence over background motion. For a powered ceiling fan, bind the rotor clip to its entity in **Animations** and choose a loop. Lite uses fixed images.
 
@@ -302,6 +329,7 @@ See the [two-entity example](../examples/animations.yaml). Omit `animations` to 
 | `devices` | Empty | TV, TV details and stove entities by room |
 | `cameras` | Empty | Ordered lists of Home Assistant camera IDs by room or outdoor area |
 | `tyres` | Empty | Per-vehicle pressure sensors, with `fl`, `fr`, `rl`, `rr` for cars or `front`, `rear` for bikes |
+| `vehicle_sensors` | Empty | Optional read-only vehicle details keyed by the same node as the tyre mappings |
 | `vehicle_names` | Empty | Custom vehicle labels by node name, up to 64 characters |
 | `invert_position` | false | 100% means closed on a numeric gate sensor. With custom animations set this on the gate rule |
 
@@ -342,3 +370,33 @@ Start with [examples/house.json](../examples/house.json). Supply your own files.
 - Standard GLBs use their existing materials. A zone's `at` position sets a point light in scaled world units relative to the floor elevation. Optional `radius`, `intensity` and `color` control its appearance. Some models use a specialized `bake` profile with vertex sunlight, irradiance maps, material finishes, light positions and bounds. Ordinary imports work without that optional data and have different lighting.
 - For animation, export uniquely named glTF clips with standard time bounds. The editor discovers these directly. Optionally set house defaults in `gate.clip` and `vehicle.clip`. The first pose represents closed or parked. The last represents open or away. Use non-overlapping tracks. The `seconds` field sets playback duration for house defaults. Explicit card mappings use each clip’s duration and the selected speed unless a gate travel time overrides them.
 - For tablet support include `image` on every floor. Add aligned `night`, `dusk`, a zone's `overlay` and optional `pin` in image percentages. Images can be WebP, PNG or JPEG. Lite blends the room illumination over the base, with blur baked into the upper view. The Lite export is an approximation of live 3D.
+
+### Stair lights shared between floors
+
+Map the light once in **Home** on the floor where the stairs start. The next floor can display a second button for that circuit. Both buttons use the same brightness, availability and preview state.
+
+In a baked model, add a `flight` to the lower floor's light zone. Its `node` names the GLB group containing the steps and railing. Place samples above the treads along the climb and at each turn. Each sample contains X, floor-relative height, Z, radius and gain in that order. Ordinary zone spots can still illuminate the surrounding landing. The stair group receives light only from its own circuit, so lights in rooms beneath it do not shine through the steps.
+
+```json
+{
+  "id": "steps",
+  "name": "Stairs",
+  "room": "hall",
+  "flight": {
+    "node": "Flight",
+    "spots": [[1, 1.2, -1, 2, 1.2], [1, 2.1, -2, 2, 1.2], [1, 3, -3, 2, 1.2]]
+  }
+}
+```
+
+Add a `light_links` entry on the next floor. Its `node` is the copy of the same flight in that model. The card adjusts the heights for the difference in floor elevations. Keep the circuit ID unique in `zones`. Rebuild Lite to generate a separate overlay for each view.
+
+```json
+{
+  "light_links": [
+    { "id": "steps", "node": "Arrival", "room": "landing", "overlay": "upper-night-steps.webp" }
+  ]
+}
+```
+
+A room may set `"focus": {"target": [1, 1.2, -2], "span": 6, "direction": [1, 1.6, 0.4]}` to frame high steps. The target is relative to the floor. The direction points from the target toward the camera. Lite zooms toward that target and keeps its rendered angle.

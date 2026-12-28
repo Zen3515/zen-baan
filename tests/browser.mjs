@@ -95,8 +95,8 @@ async function check(noGL) {
     await ready();
     assert.equal(await card.locator('footer [data-zone]').count(), upper.zones.length);
     await shot(noGL ? 'lite-upper' : 'upper');
-    await card.locator('aside button').first().click();
-    await card.locator('aside button').first().click();
+    await card.getByRole('button', { name: 'Change lighting' }).click();
+    await card.getByRole('button', { name: 'Change lighting' }).click();
     await first.click();
     await card.locator('footer button').nth(4).click();
     assert.equal(await card.locator('ha-card').getAttribute('data-sky'), 'night');
@@ -170,6 +170,59 @@ async function check(noGL) {
       await hidePreviews.uncheck();
       assert.equal(await pin.isVisible(), true);
       assert.equal(await pin.getAttribute('aria-pressed'), 'true');
+      await page.keyboard.press('Escape');
+
+      // A room with air controls must still show its centered lights.
+      await page.route('**/bedroom/house.json', (route) =>
+        route.fulfill({
+          json: {
+            floors: [
+              {
+                id: 'upper',
+                image: ground.image,
+                camera: { target: [0, 0, 0], span: [10, 8] },
+                rooms: [
+                  {
+                    id: 'bed',
+                    bounds: [-2, -2, 2, 2],
+                    air_devices: { tower: 'FanBody', purifier: 'Filter' },
+                    fixtures: { tower_fan: [-1, 1, -1], purifier: [1, 0.5, -1], tv: [1, 1, 1] },
+                  },
+                ],
+                zones: [
+                  { id: 'ceiling', room: 'bed' },
+                  { id: 'strip', room: 'bed', rgb: true },
+                ],
+              },
+            ],
+          },
+        }),
+      );
+      await card.evaluate((c) =>
+        c.setConfig({ house: 'bedroom', quality: 'lite', markers: 'focus' }),
+      );
+      await ready();
+      await card.locator('.room-picker').selectOption('bed');
+      const map = card.locator('.rooms');
+      const tv = map.locator('[data-fixture=tv] button');
+      await tv.waitFor();
+      assert.equal(
+        await map.locator('.room:not([data-fixture]) [data-circuit]:visible').count(),
+        2,
+      );
+      assert.equal(await map.locator('[data-fixture=tower_fan] [data-air]:visible').count(), 2);
+      assert.equal(await map.locator('[data-fixture=purifier] button:visible').count(), 1);
+      assert.equal(await card.locator('.room-dock .device:visible').count(), 6);
+      await tv.click();
+      assert.equal(await tv.getAttribute('data-power'), 'on');
+      assert.equal(
+        await card.locator('.room-dock [data-appliance=tv]').getAttribute('data-power'),
+        'on',
+      );
+      assert.deepEqual(await page.evaluate(() => ha.calls), []);
+      await display.click();
+      await hidePreviews.check();
+      assert.equal(await map.locator('.device:visible').count(), 0);
       await page.keyboard.press('Escape');
     } else {
       await card.locator('aside button').last().click();

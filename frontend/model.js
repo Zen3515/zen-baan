@@ -1,4 +1,5 @@
 // Pure card configuration and state conversion. House data never selects an HA service.
+import { sensorFields } from './vehicle-data.js';
 export const modes = ['auto', 'ultra', 'balanced', 'lite'];
 export const skies = ['auto', 'day', 'dusk', 'night'];
 export const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
@@ -22,6 +23,7 @@ export function config(raw) {
     devices: {},
     cameras: {},
     tyres: {},
+    vehicle_sensors: {},
     vehicle_names: {},
     sun_transition: 60,
     markers: 'show',
@@ -114,7 +116,7 @@ export function config(raw) {
       'Select camera entities for each room.',
     );
   }
-  for (const prop of ['room_lights', 'tyres', 'devices', 'vehicle_names']) {
+  for (const prop of ['room_lights', 'tyres', 'vehicle_sensors', 'devices', 'vehicle_names']) {
     const mapping = cfg[prop];
     check(
       mapping && typeof mapping === 'object' && !Array.isArray(mapping),
@@ -144,30 +146,34 @@ export function config(raw) {
       );
       for (const [name, entity] of Object.entries(fields)) {
         const domains =
-          prop === 'tyres'
-            ? Object.prototype.hasOwnProperty.call(wheels, name) ||
-              Object.prototype.hasOwnProperty.call(bikeWheels, name)
+          prop === 'vehicle_sensors'
+            ? Object.hasOwn(sensorFields, name)
               ? ['sensor']
               : []
-            : ['tower_fan', 'purifier'].includes(name)
-              ? ['fan', 'switch']
-              : name === 'tower_swing'
-                ? ['switch']
-                : name === 'water_pump'
+            : prop === 'tyres'
+              ? Object.prototype.hasOwnProperty.call(wheels, name) ||
+                Object.prototype.hasOwnProperty.call(bikeWheels, name)
+                ? ['sensor']
+                : []
+              : ['tower_fan', 'purifier'].includes(name)
+                ? ['fan', 'switch']
+                : name === 'tower_swing'
                   ? ['switch']
-                  : name === 'media_player'
-                    ? ['media_player']
-                    : /^(washer|dishwasher)_(cycle|remaining)$/.test(name)
-                      ? ['sensor']
-                      : ['tv', 'stove', 'washer', 'dishwasher'].includes(name)
-                        ? [
-                            'sensor',
-                            'binary_sensor',
-                            'switch',
-                            'input_boolean',
-                            ...(name === 'tv' ? ['media_player'] : []),
-                          ]
-                        : [];
+                  : name === 'water_pump'
+                    ? ['switch']
+                    : name === 'media_player'
+                      ? ['media_player']
+                      : /^(washer|dishwasher)_(cycle|remaining)$/.test(name)
+                        ? ['sensor']
+                        : ['tv', 'stove', 'washer', 'dishwasher'].includes(name)
+                          ? [
+                              'sensor',
+                              'binary_sensor',
+                              'switch',
+                              'input_boolean',
+                              ...(name === 'tv' ? ['media_player'] : []),
+                            ]
+                          : [];
         check(
           typeof entity === 'string' &&
             safeEntity.test(entity) &&
@@ -235,6 +241,8 @@ export function stoveLocations(home) {
 export const wheels = { fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
 // Square occupied by the vehicle, with space for wheel callouts.
 export const vehicleSize = (w, h) => Math.max(1, Math.min(w * (w < 620 ? 0.93 : 0.78), h * 0.94));
+// Reserve space at both ends for three lines of motorcycle readings.
+export const bikeSize = (w, h) => Math.min(vehicleSize(w, h), Math.max(84, (h - 205) / 0.635));
 export const bikeWheels = { front: 'Front', rear: 'Rear' };
 export function wheelsFor(v) {
   return v?.wheels === 2 || (v?.wheels == null && /motorbike|motorcycle|scooter/i.test(v?.node))
@@ -257,6 +265,11 @@ export function vehicleLabel(floor, rule, cfg) {
   );
   const node = v?.node || (rule.id === 'vehicle' && floor.vehicle?.node);
   return node ? cfg.vehicle_names?.[node]?.trim() : undefined;
+}
+
+// One mapping per circuit, even when a staircase is visible on two floors.
+export function floorLights(floor) {
+  return floor.light_links?.length ? [...floor.zones, ...floor.light_links] : floor.zones;
 }
 
 export function manifest(data) {
@@ -285,6 +298,15 @@ export function manifest(data) {
         'Each room needs a unique ID.',
       );
       roomIds.add(r.id);
+      if (r.focus != null)
+        check(
+          point(r.focus.target) &&
+            Number.isFinite(r.focus.span) &&
+            r.focus.span > 0 &&
+            point(r.focus.direction) &&
+            r.focus.direction[1] > 0,
+          'Invalid focus camera for ' + r.id,
+        );
       if (r.fixture_hide != null)
         check(
           typeof r.fixture_hide === 'object' &&
@@ -374,6 +396,22 @@ export function manifest(data) {
       ...Object.values(f.gate?.open || {}),
       ...Object.values(f.gate?.open_away || {}),
     ];
+    for (const room of f.rooms) {
+      if (room.appliance_images == null) continue;
+      check(
+        typeof room.appliance_images === 'object' && !Array.isArray(room.appliance_images),
+        'Expected appliance pictures by device.',
+      );
+      for (const [key, file] of Object.entries(room.appliance_images)) {
+        check(
+          ['stove', 'dishwasher', 'washer'].includes(key) &&
+            typeof file === 'string' &&
+            file.endsWith('.webp') &&
+            validAsset.test(file),
+          'Invalid appliance picture.',
+        );
+      }
+    }
     for (const vehicle of fleetFor(f)) {
       const info = vehicle.inspection;
       if (!info) continue;
@@ -405,6 +443,22 @@ export function manifest(data) {
         'Use unique zone IDs. Reserved IDs are gate, gate_switch, vehicle, sky and sun.',
       );
       zones.add(z.id);
+      if (z.flight != null)
+        check(
+          typeof z.flight.node === 'string' &&
+            z.flight.node.trim() &&
+            Array.isArray(z.flight.spots) &&
+            z.flight.spots.length &&
+            z.flight.spots.every(
+              (s) =>
+                Array.isArray(s) &&
+                s.length === 5 &&
+                s.every(Number.isFinite) &&
+                s[3] > 0 &&
+                s[4] >= 0,
+            ),
+          'Invalid stair lighting for ' + z.id,
+        );
       check(!z.room || f.rooms.some((r) => r.id === z.room), 'Unknown room for ' + z.id);
       check(!z.at || point(z.at), 'Expected [x,y,z] at ' + z.id);
       check(
@@ -418,6 +472,40 @@ export function manifest(data) {
       if (path) check(validAsset.test(path), 'Use simple asset filenames inside the house folder.');
     return f;
   });
+  // The upper model contains another copy of the same steps. Translate the
+  // light samples into its local coordinates without copying entity mappings.
+  for (const [i, f] of floors.entries()) {
+    const nodes = new Set();
+    for (const { flight } of f.zones) {
+      if (!flight) continue;
+      check(!nodes.has(flight.node), 'Assign each stair node to one light.');
+      nodes.add(flight.node);
+    }
+    if (f.light_links == null) continue;
+    const below = floors[i - 1];
+    check(Array.isArray(f.light_links), 'Expected a list of stair light links.');
+    const seen = new Set();
+    f.light_links = f.light_links.map((link) => {
+      const source = below?.zones.find((z) => z.id === link?.id);
+      check(
+        source?.flight && !seen.has(link.id),
+        'Use a distinct stair circuit from the floor below.',
+      );
+      seen.add(link.id);
+      const { id, name, color, rgb, flight } = source;
+      const { room, node, overlay } = link;
+      check(
+        typeof node === 'string' && node.trim() && !nodes.has(node),
+        'Use a distinct arrival node for ' + id,
+      );
+      nodes.add(node);
+      check(!room || f.rooms.some((r) => r.id === room), 'Unknown room for ' + id);
+      check(!overlay || validAsset.test(overlay), 'Invalid stair overlay for ' + id);
+      const offset = below.elevation - f.elevation;
+      const spots = flight.spots.map(([x, y, z, r, g]) => [x, y + offset, z, r, g]);
+      return { id, name, color, rgb, room, node, overlay, flight: { node, spots } };
+    });
+  }
   check(vehicles <= 1, 'One vehicle per house is supported.');
   const ext = data.exterior;
   if (ext) {
@@ -522,6 +610,8 @@ export function viewsFor(home) {
       name: roof ? 'Roof' : 'House',
       exterior: ext,
       roofView: roof,
+      // Only the outdoor vehicle is visible through the exterior shell.
+      vehicles: roof ? [] : fleetFor(base).filter((v) => v.node === base.vehicle?.node),
       base,
       model: ext.model,
       camera: roof

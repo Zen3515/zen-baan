@@ -1,6 +1,7 @@
 // Offline export from the production renderer. Write to a new folder, leaving source GLBs alone.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { floorLights } from '../frontend/model.js';
 import { serve } from './dev.mjs';
 import { launch } from './browser.mjs';
 
@@ -8,6 +9,7 @@ const [, , source, output] = process.argv;
 if (!output || resolve(source) === resolve(output))
   throw Error('Use node tools/export-lite.mjs SOURCE NEW_FOLDER');
 const home = JSON.parse(await readFile(resolve(source, 'house.json'), 'utf8'));
+const rgbZones = new Set(home.floors.flatMap((f) => f.zones.filter((z) => z.rgb).map((z) => z.id)));
 await mkdir(output);
 const { server, url } = await serve(source);
 let browser;
@@ -93,7 +95,7 @@ try {
           }
           return scratch.toDataURL('image/webp', 0.93).split(',')[1];
         },
-        { sky, key, away, open, rgb: !!f.zones.find((z) => z.id === key)?.rgb },
+        { sky, key, away, open, rgb: rgbZones.has(key) },
       );
       await writeFile(resolve(output, name), Buffer.from(encoded, 'base64'));
       return name;
@@ -113,7 +115,7 @@ try {
         f.vehicle.away[sky] = await render(sky, '', true);
       }
     }
-    for (const z of f.zones) z.overlay = await render('night', z.id);
+    for (const z of floorLights(f)) z.overlay = await render('night', z.id);
     console.log('Exported', f.id);
   }
   await writeFile(resolve(output, 'house.json'), JSON.stringify(home, null, 2) + '\n');

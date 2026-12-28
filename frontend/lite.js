@@ -1,4 +1,4 @@
-import { fleetFor, vehicleSize } from './model.js';
+import { floorLights, fleetFor, vehicleSize, bikeSize } from './model.js';
 // Fixed, pre-rendered camera. No WebGL, Three.js, GLB or continuous render loop.
 export async function lite(stage, floor, asset, toggle, initialState = {}) {
   if (!floor.image) throw new Error('Add an image for this floor to enable Lite mode.');
@@ -55,7 +55,7 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
     const { info, photo, position } = inspection;
     const w = stage.clientWidth,
       h = stage.clientHeight,
-      side = vehicleSize(w, h);
+      side = info.wheels.front ? bikeSize(w, h) : vehicleSize(w, h);
     photo.style.width = photo.style.height = side + 'px';
     const points = {};
     for (const [k, [x, y]] of Object.entries(info.wheels))
@@ -146,7 +146,7 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
       await base.decode();
     }
     for (const item of [
-      ...floor.zones,
+      ...floorLights(floor),
       ...Object.entries(floor.overlays || {}).map(([id, overlay]) => ({ id, overlay })),
       { ...floor.gate, id: 'gate' },
       { ...floor.vehicle, id: 'vehicle' },
@@ -196,7 +196,7 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
         if (
           !available.has(v.node) ||
           !b ||
-          (v.node === floor.vehicle?.node && stateNow.vehicle >= 0.5)
+          (v.node === (floor.base || floor).vehicle?.node && stateNow.vehicle >= 0.5)
         )
           continue;
         const [x, y, z, X, Y, Z] = b;

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { fleetFor, wheelsFor, bikeWheels, vehicleSize } from './model.js';
+import { fleetFor, wheelsFor, bikeWheels, vehicleSize, bikeSize } from './model.js';
 
 // Capture the parked transforms before the animation mixer or house shader
 // changes them. Geometry and textures are borrowed from the loaded GLB.
@@ -77,6 +77,18 @@ export function inspectionView(model, canvas, draw, position) {
           (key.startsWith('f') ? 1 : -1) * size.z * 0.33,
         );
   }
+  const parts = {};
+  if (slots === bikeWheels) {
+    for (const [key, t, z] of [
+      ['power', 0.3, 0.22],
+      ['controls', 0.7, 0.59],
+      ['air', 0.68, 0.253],
+    ]) {
+      const pt = anchors.rear.clone().lerp(anchors.front, t);
+      pt.y += size.y * z;
+      parts[key] = pt;
+    }
+  }
   const fill = new T.HemisphereLight(0xfffaf0, 0xc8d9f0, 1.55);
   const key = new T.DirectionalLight(0xfff4e5, 2.25);
   key.position.set(4, 7, 3);
@@ -99,7 +111,7 @@ export function inspectionView(model, canvas, draw, position) {
   shadow.renderOrder = -1;
   scene.add(shadow);
   camera.position
-    .set(slots === bikeWheels ? 1.55 : 1, 1.3, 1.08)
+    .set(...(slots === bikeWheels ? [-1, 0.22, 0.325] : [1, 1.3, 1.08]))
     .normalize()
     .multiplyScalar(span * 3);
   camera.far = Math.max(100, span * 10);
@@ -112,7 +124,7 @@ export function inspectionView(model, canvas, draw, position) {
   orbit.addEventListener('change', draw);
   return {
     render(renderer, w, h) {
-      const side = vehicleSize(w, h);
+      const side = slots === bikeWheels ? bikeSize(w, h) : vehicleSize(w, h);
       camera.left = (-span * w) / (2 * side);
       camera.right = -camera.left;
       camera.top = (span * h) / (2 * side);
@@ -127,7 +139,12 @@ export function inspectionView(model, canvas, draw, position) {
         const far = slots !== bikeWheels && camera.position.x * pt.x < 0;
         points[k] = [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2, far];
       }
-      position(points, w, h);
+      const projected = {};
+      for (const [key, pt] of Object.entries(parts)) {
+        const p = pt.clone().project(camera);
+        projected[key] = [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2];
+      }
+      position(points, w, h, projected);
     },
     dispose() {
       orbit.dispose();

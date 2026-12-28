@@ -1,4 +1,6 @@
 import { fleetFor, wheelsFor, bikeWheels } from './model.js';
+import { carSensors, bikeSensors, vehicleReading } from './vehicle-data.js';
+import { bikeReadings } from './bike-readings.js';
 import { control } from './ui.js';
 
 export function vehicleName(v, cfg) {
@@ -32,9 +34,10 @@ export function powerState(s) {
   if (state && Number.isFinite(Number(state)) && Number(state) >= 0) return Number(state) > 0;
   return null;
 }
-export function pressure(s) {
+export function pressure(s, precision = 1) {
   if (!String(s?.state ?? '').trim() || !Number.isFinite(Number(s.state))) return '—';
-  const rounded = Math.round((Number(s.state) + Number.EPSILON) * 10) / 10;
+  const factor = 10 ** precision;
+  const rounded = Math.round((Number(s.state) + Number.EPSILON) * factor) / factor;
   return [String(rounded), s.attributes?.unit_of_measurement].filter(Boolean).join(' ');
 }
 
@@ -87,36 +90,49 @@ export function hold(btn, callback) {
   };
 }
 
+function sensorsFor(v) {
+  return wheelsFor(v) === bikeWheels ? bikeSensors : carSensors;
+}
 export class Fleet {
   constructor(card) {
     const root = (this.root = card.el('.fleet'));
     this.card = card;
     this.rows = [];
-    const vehicles = fleetFor(card.floor).filter((v) =>
-      Object.keys(wheelsFor(v)).some((key) => card.cfg.tyres[v.node]?.[key]),
+    const vehicles = fleetFor(card.floor).filter(
+      (v) =>
+        Object.keys(wheelsFor(v)).some((key) => card.cfg.tyres[v.node]?.[key]) ||
+        Object.keys(sensorsFor(v)).some((key) => card.cfg.vehicle_sensors[v.node]?.[key]),
     );
     this.vehicles = vehicles;
     this.mapped = new Set(vehicles.map((v) => v.node));
     if (!vehicles.length) return;
+    const allTyres = vehicles.every((v) =>
+      Object.keys(wheelsFor(v)).some((key) => card.cfg.tyres[v.node]?.[key]),
+    );
+    const title = allTyres ? 'Tyre pressure' : 'Vehicles';
+    this.listTitle = allTyres ? 'All tyre pressures' : 'All vehicles';
     this.button = control(
       'tyre',
-      'Tyre pressure',
+      title,
       () => (this.open ? this.close() : this.show()),
-      'Tyres',
+      allTyres ? 'Tyres' : 'Vehicles',
     );
     this.button.setAttribute('aria-expanded', 'false');
     const panel = (this.panel = document.createElement('div'));
     panel.className = 'pressures';
     panel.hidden = true;
     panel.setAttribute('role', 'dialog');
-    panel.setAttribute('aria-label', 'Tyre pressure');
+    panel.setAttribute('aria-label', title);
     panel.innerHTML = '<div class="ac-title"><b>Tyre pressure</b></div>';
+    panel.querySelector('b').textContent = title;
     if (vehicles.length > 1) {
       const count = document.createElement('small');
       count.textContent = vehicles.length + ' vehicles';
       panel.firstChild.append(count);
     }
-    this.dismiss = control('close', 'Close tyre pressure', () => this.close());
+    this.dismiss = control('close', allTyres ? 'Close tyre pressure' : 'Close vehicles', () =>
+      this.close(),
+    );
     panel.firstChild.append(this.dismiss);
     for (const v of vehicles) {
       const name = vehicleName(v, card.cfg);
@@ -143,7 +159,7 @@ export class Fleet {
       block.prepend(inspect);
       block.querySelector('svg[viewBox="0 0 54 96"]').onclick = inspect.onclick;
       for (const [wheel, label] of Object.entries(slots)) {
-        const id = card.cfg.tyres[v.node][wheel];
+        const id = card.cfg.tyres[v.node]?.[wheel];
         if (!id) continue;
         const btn = control('', name + ' · ' + label, () => moreInfo(card, id));
         btn.dataset.wheel = wheel;
@@ -158,8 +174,24 @@ export class Fleet {
     this.sync();
   }
   sync() {
-    for (const { btn, id, label, tag } of this.rows) {
-      const reading = pressure(this.card.ha.states[id]);
+    if (this.selected) {
+      let count = 0;
+      for (const { key, id, button } of this.metrics) {
+        const text = vehicleReading(key, this.card.ha.states[id]);
+        button.hidden = !text;
+        if (!text) continue;
+        count++;
+        if (button.lastChild.textContent !== text) button.lastChild.textContent = text;
+      }
+      this.readings.hidden = !count || !!this.bike;
+      this.bike?.sync();
+      this.readings.style.setProperty('--count', count);
+    }
+    for (const { btn, id, label, tag, wheel } of this.rows) {
+      const reading = pressure(
+        this.card.ha.states[id],
+        wheel === 'front' || wheel === 'rear' ? 2 : 1,
+      );
       btn.lastChild.textContent = reading;
       btn.title = label + ' · ' + (reading === '—' ? 'Unavailable' : reading);
       btn.setAttribute('aria-label', btn.title);
@@ -210,7 +242,12 @@ export class Fleet {
       const back = control('back', 'Back to house', () => this.exit(false));
       back.className = 'go-house';
       head.prepend(back);
-      head.append(control('tyre', 'All tyre pressures', () => this.exit(true)));
+      head.append(control('tyre', this.listTitle, () => this.exit(true)));
+      this.readings = document.createElement('div');
+      this.readings.className = 'vehicle-readings';
+      viewer.insertBefore(this.readings, viewer.lastChild);
+      this.footprint = new ResizeObserver(() => this.fitReadings());
+      this.footprint.observe(this.readings);
       if (this.vehicles.length > 1) {
         const step = (delta) =>
           this.inspect(
@@ -225,8 +262,24 @@ export class Fleet {
       c.el('main').append(viewer);
       back.focus({ preventScroll: true });
     }
-    this.viewer.querySelector('b').textContent = vehicleName(vehicle, c.cfg);
+    this.viewer.querySelector('.vehicle-select b').textContent = vehicleName(vehicle, c.cfg);
     this.viewer.dataset.vehicle = node;
+    this.readings.replaceChildren();
+    this.metrics = [];
+    for (const [key, label] of Object.entries(sensorsFor(vehicle))) {
+      const id = c.cfg.vehicle_sensors[node]?.[key];
+      if (!id) continue;
+      const button = control('', label, () => moreInfo(c, id));
+      button.dataset.metric = key;
+      button.innerHTML = '<small></small><b></b>';
+      button.firstChild.textContent = label;
+      button.removeAttribute('aria-label');
+      this.readings.append(button);
+      this.metrics.push({ key, id, button });
+    }
+    this.viewer.querySelector('.vehicle-select small').textContent = this.metrics.length
+      ? 'Vehicle details'
+      : 'Tyre pressure';
     const layer = this.viewer.querySelector('.wheel-points');
     const wires = layer.querySelector('svg');
     wires.replaceChildren();
@@ -245,7 +298,11 @@ export class Fleet {
       layer.append(tag);
       tags[row.wheel] = { tag, wire };
     }
+    this.bike =
+      wheelsFor(vehicle) === bikeWheels ? bikeReadings(layer, wires, this.metrics, tags) : null;
+    c.ui.classList.toggle('bike-view', !!this.bike);
     this.sync();
+    this.fitReadings();
     this.resize?.disconnect();
     const fallback = () => {
       if (this.selected !== vehicle || !layer.isConnected) return;
@@ -266,7 +323,8 @@ export class Fleet {
         }
         diagram.style.height = side + 'px';
         diagram.style.width = (side * 54) / 96 + 'px';
-        placeWheels(points, w, h, tags);
+        if (this.bike) this.bike.place(points, w, h);
+        else placeWheels(points, w, h, tags);
       };
       this.resize = new ResizeObserver(layout);
       this.resize.observe(layer);
@@ -274,21 +332,31 @@ export class Fleet {
     };
     const mode = c.view.inspect?.(
       node,
-      (points, w, h) => placeWheels(points, w, h, tags),
+      this.bike?.place || ((points, w, h) => placeWheels(points, w, h, tags)),
       fallback,
     );
     this.viewer.lastChild.textContent =
       mode === true ? 'Drag to rotate  ·  Tap a reading for details' : 'Tap a reading for details';
     if (!mode) fallback();
   }
+  fitReadings() {
+    if (!this.selected) return;
+    const height = this.readings.offsetHeight;
+    this.card.ui.style.setProperty('--metrics-height', height ? height + 10 + 'px' : '0px');
+  }
   exit(list = this.fromList) {
     if (!this.selected) return;
     this.selected = null;
+    this.footprint?.disconnect();
+    this.card.ui.style.removeProperty('--metrics-height');
+    this.metrics = [];
+    this.readings = null;
     this.resize?.disconnect();
     this.viewer?.remove();
     this.viewer = null;
     for (const row of this.rows) row.tag = null;
-    this.card.ui.classList.remove('inspecting');
+    this.bike = null;
+    this.card.ui.classList.remove('inspecting', 'bike-view');
     this.card.view?.inspect?.(null);
     if (list) this.show();
     else this.button.focus({ preventScroll: true });

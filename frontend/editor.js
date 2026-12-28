@@ -123,6 +123,7 @@ class Editor extends HTMLElement {
         delete next.devices;
         delete next.cameras;
         delete next.tyres;
+        delete next.vehicle_sensors;
         delete next.vehicle_names;
       }
       this.send(next);

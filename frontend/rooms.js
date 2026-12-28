@@ -1,5 +1,5 @@
 import { airNames } from './air-devices.js';
-import { actionsFor, clamp, stoveLocations } from './model.js';
+import { floorLights, actionsFor, clamp, stoveLocations } from './model.js';
 import { Fleet, hold, moreInfo, powerState } from './devices.js';
 import { control, icon } from './ui.js';
 import { applianceState, deviceTitle } from './appliances.js';
@@ -25,6 +25,43 @@ export function roomWidth(project, { bounds: [x, z, X, Z] }) {
   const units = scale ? Math.min(((X - x) * scale) / dx, ((Z - z) * scale) / dz) : 0;
   return { units, pixels: units * scale };
 }
+// Reserve the button and its caption as one box. Keep the nearest free
+// position, or leave the control in the dock when its model is out of view.
+export function fixtureBox(x, y, width, w, h, boxes) {
+  const height = 80;
+  if (x < 0 || x > w || y < 0 || y > h || w < width + 8 || h < height + 8) return;
+  const sx = (u) => clamp(u, width / 2 + 4, w - width / 2 - 4);
+  const sy = (v) => clamp(v, height / 2 + 4, h - height / 2 - 4);
+  const cx = sx(x),
+    cy = sy(y + 11);
+  const free = (u, v) =>
+    boxes.every(
+      ([a, b, s, t]) =>
+        Math.abs(u - a) >= (s + width) / 2 + 4 || Math.abs(v - b) >= (t + height) / 2 + 4,
+    );
+  if (free(cx, cy)) return [cx, cy, width, height];
+  // A small screen may need a diagonal shift between two controls.
+  const xs = new Set([cx]),
+    ys = new Set([cy]);
+  for (const [a, b, s, t] of boxes) {
+    for (const sign of [-1, 1]) {
+      xs.add(sx(a + sign * ((s + width) / 2 + 5)));
+      ys.add(sy(b + sign * ((t + height) / 2 + 5)));
+    }
+  }
+  let best,
+    distance = 106;
+  for (const u of xs)
+    for (const v of ys) {
+      const d = Math.hypot(u - x, v - y - 11);
+      if (d < distance && free(u, v)) {
+        best = [u, v, width, height];
+        distance = d;
+      }
+    }
+  return best;
+}
+
 function available(state) {
   return state && !['unavailable', 'unknown'].includes(state.state);
 }
@@ -100,7 +137,7 @@ export class Rooms {
     this.selector.add(new Option('Rooms', ''));
     for (const room of floor.rooms) {
       const items = [];
-      for (const z of floor.zones.filter((z) => z.room === room.id)) {
+      for (const z of floorLights(floor).filter((z) => z.room === room.id)) {
         const entity = cfg.entities[z.id];
         const override =
           entity && cfg.controls.find((c) => c.entity === entity && c.rooms.includes(room.id));
@@ -123,7 +160,7 @@ export class Rooms {
       }
       for (const kind of ['stove', 'tv', 'washer', 'dishwasher']) {
         const entity = devices?.[kind] || (kind === 'tv' && devices?.media_player);
-        if (!entity) continue;
+        if (!entity && !(kind === 'tv' && room.fixtures?.tv)) continue;
         if ((kind === 'washer' || kind === 'dishwasher') && !room.fixtures?.[kind]) continue;
         const symbol = kind === 'stove' && room.hob_layout === 'induction_3' ? 'induction' : kind;
         if (kind === 'stove') {
@@ -131,7 +168,10 @@ export class Rooms {
           const badge = control(
             symbol,
             deviceTitle(kind, room),
-            () => (this.current === room ? this.act({ kind, entity }) : this.focus(room, kind)),
+            () =>
+              this.current === room || card.appliances.has(kind, entity, room.id)
+                ? this.act({ kind, entity, roomId: room.id })
+                : this.focus(room, kind),
             'Stove',
           );
           badge.dataset.stove = room.id;
@@ -145,7 +185,7 @@ export class Rooms {
           entity,
           name: deviceTitle(kind, room),
           symbol,
-          details: kind === 'tv' ? devices.media_player || entity : entity,
+          details: kind === 'tv' ? devices?.media_player || entity : entity,
         });
       }
       for (const c of cfg.controls)
@@ -153,21 +193,28 @@ export class Rooms {
       const group = element('div', 'room');
       group.dataset.room = room.id;
       this.selector.add(new Option(room.name || room.id, room.id));
+      const fixtures = new Map();
       const nodes = items.map((item) => {
         const { entity } = item;
         const state = card.ha.states[entity];
         const label = item.name || state?.attributes?.friendly_name || entity;
         let pin, surface;
         if (item.kind) {
-          pin = control(item.symbol, label, () => this.focus(room, item.kind));
-          pin.className = 'appliance-pin';
-          pin.dataset.appliance = item.kind;
-          hold(pin, () => this.info(item.details));
+          if (entity) {
+            pin = control(item.symbol, label, () =>
+              card.appliances.has(item.kind, entity, room.id)
+                ? this.act(item)
+                : this.focus(room, item.kind),
+            );
+            pin.className = 'appliance-pin';
+            pin.dataset.appliance = item.kind;
+            hold(pin, () => this.info(item.details));
+            this.layer.append(pin);
+          }
           if (room.surfaces?.[item.kind] && card.ui.dataset.quality === 'lite') {
             surface = element('div', 'surface ' + item.kind);
             this.layer.prepend(surface);
           }
-          this.layer.append(pin);
           const heat =
             item.kind === 'stove' && room.fixtures?.stove ? element('div', 'heat') : null;
           if (heat) {
@@ -176,6 +223,7 @@ export class Rooms {
             this.layer.append(heat);
           }
           this.pins.push({
+            kind: item.kind,
             pin,
             room,
             heat,
@@ -184,14 +232,28 @@ export class Rooms {
           });
         }
         const device = this.device(item, label);
-        group.append(device.btn);
-        return { item, ...device, label, pin, surface };
+        const key = item.air === 'tower_swing' ? 'tower_fan' : item.air || item.kind;
+        if (key && !fixtures.has(key)) {
+          const part = key === 'tower_fan' ? 'tower' : 'purifier';
+          const point =
+            room.fixtures?.[key] || (item.air && view.deviceCenter?.(room.air_devices[part]));
+          if (point) {
+            const anchor = element('div', 'room');
+            anchor.dataset.room = room.id;
+            anchor.dataset.fixture = key;
+            this.layer.append(anchor);
+            fixtures.set(key, { point, anchor });
+          }
+        }
+        const fixture = fixtures.get(key);
+        (fixture?.anchor || group).append(device.btn);
+        return { item, ...device, label, pin, surface, fixture };
       });
       const summary = control('', room.name || room.id, () => this.roomTap(entry));
       summary.className = 'device summary';
       summary.dataset.summary = room.id;
       group.append(summary);
-      const entry = { room, group, nodes, summary };
+      const entry = { room, group, nodes, summary, fixtures };
       this.layer.append(group);
       this.groups.push(entry);
     }
@@ -203,7 +265,7 @@ export class Rooms {
       this.roomTap(this.groups.find((g) => g.room === this.current)),
     );
     this.roomButton.className = 'room-switch';
-    this.bar.append(this.back, this.selector, this.roomButton);
+    if (floor.rooms.length) this.bar.append(this.back, this.selector, this.roomButton);
     this.down = (e) => {
       this.start =
         !this.fleet.selected && e.isPrimary && e.button === 0 && !e.target.closest('button')
@@ -218,8 +280,18 @@ export class Rooms {
       this.move(e);
       if (!this.start || !view.project) return;
       this.start = null;
-      if (!this.current && this.fleet.pick(e)) return;
+      if (this.fleet.pick(e)) return;
+      if (!floor.rooms.length) return;
       const rect = stage.getBoundingClientRect();
+      // The appliance can also be selected on its projected control panel.
+      const item = this.card.appliances.at(
+        floor,
+        view,
+        e.clientX - rect.left,
+        e.clientY - rect.top,
+        this.current,
+      );
+      if (item) return this.card.appliances.show(item.k, item.id, item.room.id);
       const r =
         view.pickRoom?.(e) ||
         roomAt(
@@ -255,9 +327,14 @@ export class Rooms {
     }
     if (item.kind) {
       btn.dataset.appliance = item.kind;
-      hold(btn, () => this.info(item.details));
+      if (entity) hold(btn, () => this.info(item.details));
+      else btn.dataset.preview = 'true';
     }
-    if (key && this.card.floor.zones.find((z) => z.id === key)?.rgb && entity?.startsWith('light.'))
+    if (
+      key &&
+      floorLights(this.card.floor).find((z) => z.id === key)?.rgb &&
+      entity?.startsWith('light.')
+    )
       hold(btn, () => this.info(entity));
     if (entity) btn.dataset.entity = entity;
     const short =
@@ -340,12 +417,19 @@ export class Rooms {
       const point = [...room.fixtures[kind]];
       point[1] += floor.elevation;
       view.fixture(point, kind, room.fixture_hide?.[kind]);
+    } else if (room?.focus && view.project) {
+      // Aim into a shaft or other tall room instead of centering at floor level.
+      const { target, span, direction } = room.focus;
+      const [x, y, z] = target;
+      view.focus([x, y + floor.elevation, z], span, view.fixture ? direction : undefined);
     } else if (room && view.project) {
       const [x, z, X, Z] = room.bounds;
       const point = center(room);
       point[1] += floor.elevation;
       const span = Math.max(2.7, 1.46 * Math.hypot(X - x, Z - z));
-      const count = this.groups.find((g) => g.room === room).controls.length;
+      const count = this.groups
+        .find((g) => g.room === room)
+        .controls.filter((n) => !n.fixture).length;
       const { stage } = this.card;
       // Give crowded rooms enough space for touch targets. Limit the extra
       // zoom so the room remains recognizable, even with many entities.
@@ -388,7 +472,12 @@ export class Rooms {
         }
         this.dock.append(strip);
       }
-      entry.visible = active && controls.length ? (r ? controls : [entry.summary]) : [];
+      entry.visible =
+        active && controls.length ? (r ? controls.filter((n) => !n.fixture) : [entry.summary]) : [];
+      for (const fixture of entry.fixtures.values()) {
+        fixture.count = strip ? controls.filter((n) => n.fixture === fixture).length : 0;
+        fixture.anchor.hidden = true;
+      }
       entry.group.hidden = !entry.visible.length || !this.card.view.project;
       entry.summary.hidden = !!r || !controls.length;
       for (const n of entry.nodes) {
@@ -399,7 +488,7 @@ export class Rooms {
         const identity = n.item.air
           ? entry.room.id + '.' + n.item.air
           : n.item.entity || n.item.pump;
-        if (!r && !n.item.key && controls.includes(n) && !shown.has(identity)) {
+        if (!r && !n.item.key && identity && controls.includes(n) && !shown.has(identity)) {
           const b = control(
             n.item.symbol || n.item.kind || symbol(n.item.entity),
             n.label,
@@ -445,10 +534,16 @@ export class Rooms {
         // Keep a single row inside this room, even when zoomed back out.
         // Excess controls scroll here and remain available in the dock.
         const width = Math.min(w - 12, roomWidth(view.project, room).pixels - 16);
-        const step = clamp(Math.floor(width / visible.length), 58, 80);
+        const step = clamp(
+          Math.floor(width / visible.length),
+          58,
+          w < 380 && entry.fixtures.size ? 68 : 80,
+        );
         const cols = Math.max(1, Math.floor(width / step));
         group.classList.toggle('overflow', cols < visible.length);
-        group.style.width = Math.min(cols, visible.length) * step + 'px';
+        const used = Math.min(cols, visible.length) * step;
+        if (!group.hidden) boxes.push([x, y + 11, used, 80]);
+        group.style.width = used + 'px';
         group.style.setProperty('--step', step + 'px');
         group.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%, calc(-50% + 11px))`;
         continue;
@@ -477,15 +572,18 @@ export class Rooms {
       group.style.setProperty('--step', size + 'px');
       group.style.transform = `translate3d(${Math.round(cx)}px,${Math.round(cy)}px,0) translate(-50%,-50%)`;
     }
-    for (const { pin, room, point, surface, heat } of this.pins) {
-      pin.hidden = true;
+    if (this.current) {
+      const { fixtures } = this.groups.find((g) => g.room === this.current);
+      if (fixtures.size) this.placeFixtures(fixtures, boxes, w, h);
+    }
+    for (const { pin, room, point, surface, heat, kind } of this.pins) {
+      if (pin) pin.hidden = true;
       const [x, y] = view.project([point[0], point[1] + floor.elevation, point[2]]);
       if (heat) {
         heat.style.left = Math.round(x) + 'px';
         heat.style.top = Math.round(y) + 'px';
       }
       if (surface) {
-        const kind = pin.dataset.appliance;
         const [width, height, yaw] = room.surfaces[kind];
         const a = (yaw * Math.PI) / 180,
           cos = Math.cos(a),
@@ -502,7 +600,7 @@ export class Rooms {
         surface.style.transform = `matrix(${dx / 100},${dy / 100},${ex / 100},${ey / 100},${x - (dx + ex) / 2},${y - (dy + ey) / 2})`;
         surface.style.visibility = dx * ey > ex * dy ? 'visible' : 'hidden';
       }
-      if (this.current) continue;
+      if (this.current || !pin) continue;
       // Prefer the real fixture. Offset only if a room bulb would obscure it.
       for (const [dx, dy] of [
         [0, 0],
@@ -529,6 +627,34 @@ export class Rooms {
         pin.style.top = Math.round(v) + 'px';
         break;
       }
+    }
+  }
+  placeFixtures(fixtures, boxes, w, h) {
+    const { stage, view, floor } = this.card;
+    const rect = stage.getBoundingClientRect();
+    // Reserve the room picker, status, and camera controls as well as the light row.
+    for (const el of this.card.ui.querySelectorAll(
+      '.focusbar, .stove-status button:not([hidden]), .camera, .view-tools > button, .fleet > button',
+    )) {
+      const b = el.getBoundingClientRect();
+      if (b.width && b.height)
+        boxes.push([b.x - rect.x + b.width / 2, b.y - rect.y + b.height / 2, b.width, b.height]);
+    }
+    for (const { anchor, point, count } of fixtures.values()) {
+      if (!count) continue;
+      const [x, y] = view.project([point[0], point[1] + floor.elevation, point[2]]);
+      const step = w < 380 ? 66 : 72;
+      const box = fixtureBox(x, y, step * count, w, h, boxes);
+      anchor.hidden = !box;
+      if (!box) continue;
+      boxes.push(box);
+      const [u, v] = box;
+      anchor.style.setProperty('--step', step + 'px');
+      anchor.style.transform = `translate3d(${Math.round(u)}px,${Math.round(v)}px,0) translate(-50%, -50%)`;
+      const dx = x - u,
+        dy = y - v + 11;
+      anchor.style.setProperty('--distance', Math.hypot(dx, dy) + 'px');
+      anchor.style.setProperty('--angle', Math.atan2(dy, dx) + 'rad');
     }
   }
   sync() {
@@ -578,7 +704,7 @@ export class Rooms {
         }
         const s = ha.states[entity];
         if (n.item.kind) {
-          const status = powerState(s);
+          const status = entity ? powerState(s) : !!state[':device:' + n.item.roomId + ':tv'];
           if (n.surface) n.surface.hidden = !status;
           const text = status == null ? 'Unknown' : status ? 'On' : 'Off';
           const machine = ['washer', 'dishwasher'].includes(n.item.kind);
@@ -586,12 +712,19 @@ export class Rooms {
             ? applianceState(ha.states, this.card.cfg.devices[n.item.roomId], n.item.kind)
             : null;
           const title = label + ' · ' + (detail?.summary || text);
-          n.caption.textContent = title;
+          // The dock has space for cycle details. Keep the map label short.
+          const short = {
+            washer: 'Washer',
+            dishwasher: 'Dishwasher',
+            induction: 'Hob',
+            stove: 'Stove',
+          };
+          n.caption.textContent = (n.fixture && short[n.item.symbol]) || title;
           if (docked) docked.caption.textContent = title;
           for (const b of [btn, docked?.btn, footer, n.pin])
             if (b) {
               b.dataset.power = status == null ? 'unknown' : status ? 'on' : 'off';
-              b.title = title + ' · Hold for details';
+              b.title = title + (entity ? ' · Hold for details' : ' · Preview only');
               b.setAttribute('aria-label', b.title);
               if (b === footer) b.lastChild.textContent = title;
             }
@@ -678,8 +811,14 @@ export class Rooms {
   act({ entity, key, action, kind, pump, air, roomId }) {
     if (air) return this.card.air.toggle(roomId, air);
     if (pump) return this.card.pumps.toggle(pump);
-    if (kind && this.card.appliances.has(kind, entity))
-      return this.card.appliances.show(kind, entity);
+    if (kind === 'tv' && !entity) {
+      const id = ':device:' + roomId + ':tv';
+      this.card.local[id] = !this.card.local[id];
+      this.card.notice('TV preview only. Link it in Devices.', 1800);
+      return this.card.sync();
+    }
+    if (kind && this.card.appliances.has(kind, entity, roomId))
+      return this.card.appliances.show(kind, entity, roomId);
     if (kind) return this.info(entity);
     if (!entity) return this.card.toggle(key);
     action ||= actionsFor(entity)[0];

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { floorLights } from './model.js';
 import { vehicleRigs } from './vehicles.js';
 import { vertexShader, fragmentShader } from './shading.js';
 
@@ -8,7 +9,7 @@ export function standard(scene, floor) {
   const sun = new T.DirectionalLight(0xffedcd);
   sun.position.set(-4, 8, -3);
   scene.add(fill, sun);
-  const points = floor.zones
+  const points = floorLights(floor)
     .filter((z) => z.at)
     .map((z) => {
       const lamp = new T.PointLight(z.color || 0xffbd7b, 0, z.radius || 4);
@@ -33,16 +34,27 @@ function num(n) {
   if (!Number.isFinite(n) || Math.abs(n) > 1e6) throw new Error('Invalid baked light coordinate.');
   return n.toFixed(5);
 }
+function samples(lights) {
+  return lights.map(
+    ([x, y, z, r, gain = 1]) =>
+      `${num(gain)}*spot(vec3(${num(x)},${num(y)},${num(z)})-pos,n,${num(r)})`,
+  );
+}
 function lighting(zones) {
   return zones
     .map((zone, i) => {
       const lights =
         zone.spots || (zone.at ? [[...zone.at, zone.radius || 2.5, zone.intensity ?? 1]] : []);
-      if (!lights.length && !zone.strip) return '';
-      const terms = lights.map(
-        ([x, y, z, r, gain = 1]) =>
-          `${num(gain)}*spot(vec3(${num(x)},${num(y)},${num(z)})-pos,n,${num(r)})`,
-      );
+      // Keep room lighting out of the shaft, particularly the ceiling
+      // light of any room beneath the stairs. Only the owning circuit
+      // lights the treads and rails. Its ordinary spots still light the hall.
+      const add = (condition, sum) =>
+        `if(power[${i}]>0.0 && ${condition}) { float lum=power[${i}]*(${sum}); lamps+=lum; fixtureLight+=tint[${i}]*lum; }`;
+      const flight = zone.flight
+        ? add(`flightId==${num(i + 1)}`, samples(zone.flight.spots).join('+'))
+        : '';
+      if (!lights.length && !zone.strip) return flight;
+      const terms = samples(lights);
       if (zone.strip) {
         const [x, z, x1, z1, gain] = zone.strip;
         terms.push(
@@ -62,14 +74,19 @@ function lighting(zones) {
             `(pos.x>=${num(x)} && pos.z>=${num(z)} && pos.x<${num(x1)} && pos.z<${num(z1)})`,
         )
         .join('||');
-      return `if(power[${i}]>0.0 ${inside ? '&& (' + inside + ')' : ''}) { float lum=power[${i}]*(${sum}); lamps+=lum; fixtureLight+=tint[${i}]*lum; }`;
+      return flight + add(inside ? 'flightId==0.0 && (' + inside + ')' : 'flightId==0.0', sum);
     })
     .join('\n');
 }
 
 // Optional studio profile for the baked vertex sunlight + floor irradiance format.
 export function studio(root, floor, sky, atlas) {
-  const { bake, zones, vehicle } = floor;
+  const { bake, vehicle } = floor;
+  const zones = floorLights(floor);
+  const flights = new Map();
+  zones.forEach((zone, i) => {
+    if (zone.flight) root.getObjectByName(zone.flight.node)?.traverse((o) => flights.set(o, i + 1));
+  });
   const car = vehicle?.node && root.getObjectByName(vehicle.node);
   const power = new Float32Array(Math.max(1, zones.length));
   const tint = zones.length
@@ -126,8 +143,9 @@ export function studio(root, floor, sky, atlas) {
     const emitter = rigs.lamps.get(o);
     if (emitter) kind = emitter.kind;
     else if (rig && (!kind || rigs.defines.VEHICLE_LIGHTS)) kind = 1;
+    const flightId = flights.get(o) || 0;
     const name = rig ? original.name.replace(/_auto$/, '') : original.name,
-      key = original.uuid + ':' + kind + ':' + (rig?.index ?? '');
+      key = original.uuid + ':' + kind + ':' + (rig?.index ?? '') + ':' + flightId;
     if (!materials.has(key)) {
       const [grain, gloss] = bake.finish?.[name] || [0, original.transparent ? 0.34 : 0];
       materials.set(
@@ -149,6 +167,7 @@ export function studio(root, floor, sky, atlas) {
             grain: { value: grain },
             gloss: { value: gloss },
             kind: { value: kind },
+            flightId: { value: flightId },
             opacity: emitter?.alpha ?? rig?.alpha ?? { value: original.opacity },
           },
         }),

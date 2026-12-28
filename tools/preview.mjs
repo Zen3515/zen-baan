@@ -2,7 +2,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import { manifest, exteriorImages } from '../frontend/model.js';
+import { floorLights, manifest, exteriorImages } from '../frontend/model.js';
 
 const [, , dir, output] = process.argv;
 if (!output?.endsWith('.html')) throw Error('Pass a house folder and a new .html output file.');
@@ -20,9 +20,11 @@ for (const floor of home.floors) {
   delete floor.bake;
   for (const name of [
     floor.image,
+    ...floor.rooms.flatMap((r) => Object.values(r.appliance_images || {})),
+    ...(floor.vehicles || []).map((v) => v.inspection?.image),
     floor.night,
     floor.dusk,
-    ...floor.zones.map((z) => z.overlay),
+    ...floorLights(floor).map((z) => z.overlay),
     floor.gate?.overlay,
     floor.vehicle?.overlay,
     ...Object.values(floor.vehicle?.away || {}),

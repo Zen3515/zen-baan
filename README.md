@@ -116,7 +116,7 @@ Under **Devices → Room**, assign one or more **Cameras** to each room or outsi
 
 For houses with [appliance and fan controls](docs/card.md#appliances-fans-and-pumps), use **Devices** to map washer and dishwasher status, power, independent water pumps, fan oscillation, air purifiers and optional RGB modes. The hob shows power status.
 
-Use **Devices** to name cars and motorcycles and add tyre pressure by wheel, stove status and a TV with hold-for-details. **Animations** accepts a binary or percentage gate sensor with a separate optional toggle switch. Tap a mapped vehicle in the overview or select its name under **Tyres** to see its wheel readings. Gate switch commands require confirmation every time. **Home** uses the light’s own color and active effect. Sky transitions start an hour before local sunrise and sunset by default.
+Use **Devices** to name cars and motorcycles and add tyre pressure by wheel, stove status and a TV with hold-for-details. **Animations** accepts a binary or percentage gate sensor with a separate optional toggle switch. Tap a mapped vehicle in the overview or select its name under **Tyres** to see its wheel readings. Add EV charge and range or motorcycle sensors under **Vehicle details**. Only assigned readings appear. Gate switch commands require confirmation every time. **Home** uses the light’s own color and active effect. Sky transitions start an hour before local sunrise and sunset by default.
 
 [Devices and example YAML](docs/card.md#devices) · [Upgrading from 0.3.1](docs/card.md#upgrade-from-031) · [Gate switch and sensor setup](docs/card.md#gate-and-vehicle-setup) · [Room setup and AC examples](docs/card.md#room-controls)
 

@@ -18,7 +18,7 @@ varying vec2 lighting;
 uniform vec3 paint;
 uniform vec3 litGlass;
 uniform vec3 tint[ZONE_COUNT];
-uniform float opacity, gloss, grain, kind, movement;
+uniform float opacity, gloss, grain, kind, movement, flightId;
 uniform vec4 vehicle;
 ${rigUniforms}
 uniform vec3 sky;

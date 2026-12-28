@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { actionsFor, config, manifest, nextSolarEvent, sky } from '../frontend/model.js';
-import { roomAt, roomWidth } from '../frontend/rooms.js';
+import { fixtureBox, roomAt, roomWidth } from '../frontend/rooms.js';
 
 const rooms = [
   { id: 'bed', bounds: [-3, -1, 2, 4] },
@@ -72,4 +72,33 @@ test('sun event selection uses timestamps with offsets and excludes expired even
   assert.equal(nextSolarEvent(sun, Date.parse('2026-12-20T11:00:00Z')).label, 'Dusk');
   assert.equal(nextSolarEvent({ state: 'unavailable' }), null);
   assert.equal(nextSolarEvent({ state: 'above_horizon' }), null);
+});
+
+test('focused appliance controls follow fixtures while reserving space for labels', () => {
+  const empty = [];
+  assert.deepEqual(fixtureBox(200, 150, 72, 640, 480, empty), [200, 161, 72, 80]);
+  assert.equal(fixtureBox(-5, 100, 72, 640, 480, empty), undefined);
+  assert.equal(fixtureBox(200, 485, 72, 640, 480, empty), undefined);
+  assert.equal(fixtureBox(100, 100, 72, 200, 200, [[100, 100, 200, 200]]), undefined);
+  // Power and swing share an anchor. The other two devices are close to the lights.
+  for (const w of [318, 338, 373, 390]) {
+    const boxes = [[w / 2, 262, w < 380 ? 136 : 160, 80]];
+    for (const [x, y, n] of [
+      [0.41, 146, 2],
+      [0.32, 207, 1],
+      [0.2, 248, 1],
+    ]) {
+      const box = fixtureBox(w * x, y, (w < 380 ? 66 : 72) * n, w, 468, boxes);
+      assert.ok(box, 'missing appliance at ' + w);
+      const [a, b, s, t] = box;
+      assert.ok(a >= s / 2 && a + s / 2 <= w && b >= t / 2 && b + t / 2 <= 468);
+      assert.ok(
+        boxes.every(
+          ([u, v, i, j]) =>
+            Math.abs(u - a) >= (i + s) / 2 + 4 || Math.abs(v - b) >= (j + t) / 2 + 4,
+        ),
+      );
+      boxes.push(box);
+    }
+  }
 });

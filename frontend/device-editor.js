@@ -1,4 +1,5 @@
 import {
+  floorLights,
   airConflict,
   pumpConflict,
   fleetFor,
@@ -6,6 +7,7 @@ import {
   bikeWheels,
   stoveLocations,
 } from './model.js';
+import { bikeSensors, carSensors } from './vehicle-data.js';
 import { vehicleName } from './devices.js';
 
 function picker(name, label, domain) {
@@ -52,7 +54,9 @@ export class DeviceEditor {
     <label>Vehicle name<input id="vehicle-name" type="text" maxlength="64"></label>
     <b>Tyre pressure</b>
     <ha-form id="tyres"></ha-form>
-    <small>Only mapped tyres appear. Leave all sensors empty to hide this vehicle’s pressure readings.</small>
+    <b>Vehicle details</b>
+    <ha-form id="vehicle-sensors"></ha-form>
+    <small>Choose any sensors to enable the vehicle view. Only assigned readings appear. Battery, range and engine readings are shown inside the vehicle view.</small>
   </div>`;
     this.el = (s) => root.querySelector(s);
     this.room = this.el('#device-room');
@@ -135,9 +139,11 @@ export class DeviceEditor {
     this.el('#appliances').schema = tvFields;
     // HA renders forms even while the Devices tab is hidden.
     this.el('#tyres').schema = [];
+    this.el('#vehicle-sensors').schema = [];
     for (const [id, key, selector] of [
       ['appliances', 'devices', this.room],
       ['tyres', 'tyres', this.car],
+      ['vehicle-sensors', 'vehicle_sensors', this.car],
     ]) {
       const form = this.el('#' + id);
       form.computeLabel = (field) => field.label;
@@ -207,7 +213,9 @@ export class DeviceEditor {
     const machines = ['washer', 'dishwasher'].filter((k) => room?.fixtures?.[k]);
     this.el('#air-help').hidden = !room?.air_devices;
     this.el('#air-error').hidden = true;
-    this.rgbZones = this.home.floors.flatMap((f) => f.zones.filter((z) => z.room === id && z.rgb));
+    this.rgbZones = this.home.floors.flatMap((f) =>
+      floorLights(f).filter((z) => z.room === id && z.rgb),
+    );
     this.el('#strip-options').hidden = !this.rgbZones.length;
     this.loop.schema = this.rgbZones.map((z, i) =>
       picker(i ? 'mode_' + i : 'mode', (z.name || z.id) + ' · rainbow mode (optional)', [
@@ -266,11 +274,29 @@ export class DeviceEditor {
             'sensor',
           ),
         );
+        this.el('#vehicle-sensors').schema = Object.entries(
+          slots === bikeWheels ? bikeSensors : carSensors,
+        ).map(([key, label]) =>
+          picker(
+            key,
+            {
+              coolant: 'Water temperature',
+              intake: 'Intake air temperature',
+              rpm: 'Engine speed (rpm)',
+              speed: 'Current speed (km/h)',
+              battery: 'Battery (%)',
+              range: 'Remaining range (km)',
+              throttle: 'Throttle (%)',
+            }[key] || label,
+            'sensor',
+          ),
+        );
         this.slots = slots;
       }
+      this.el('#vehicle-sensors').data = { ...raw.vehicle_sensors?.[vehicle.node] };
       tyreForm.data = { ...raw.tyres?.[vehicle.node] };
     }
-    const zones = this.home.floors.flatMap((f) => f.zones.filter((z) => z.room === id));
+    const zones = this.home.floors.flatMap((f) => floorLights(f).filter((z) => z.room === id));
     const linked = new Set(zones.map((z) => raw.entities?.[z.id]).filter(Boolean));
     const extras = (raw.controls || []).filter((c) => c.rooms.includes(id));
     const selected = [raw.room_lights?.[id]].flat();

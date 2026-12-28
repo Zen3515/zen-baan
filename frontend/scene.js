@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { floorLights } from './model.js';
 import { airMotion } from './air-motion.js';
 import { vehicleModels, inspectionView } from './vehicle-view.js';
 import { createPlayer } from './player.js';
@@ -208,6 +209,14 @@ async function layer(floor, asset, sky) {
       });
     }
     if (floor.shadow) contactShadow(scene, floor.shadow);
+    // A stair can cross a room (or run over it). Its mesh identifies the
+    // correct room even for treads below the current floor plane.
+    const stairs = new Map();
+    for (const z of floorLights(floor)) {
+      if (!z.flight || !z.room) continue;
+      const room = floor.rooms.find((r) => r.id === z.room);
+      root.getObjectByName(z.flight.node)?.traverse((o) => stairs.set(o, room));
+    }
     const bindings = floor.bindings || [];
     player = createPlayer(root, animations, bindings, floor.ambient_clips);
     const road = floor.vehicle?.road && root.getObjectByName(floor.vehicle.road);
@@ -248,8 +257,12 @@ async function layer(floor, asset, sky) {
       pickRoom(ray) {
         const hit = ray
           .intersectObject(root, true)
-          .find((h) => h.object.visible && h.point.y >= floor.elevation - 0.08);
+          .find(
+            (h) =>
+              h.object.visible && (stairs.has(h.object) || h.point.y >= floor.elevation - 0.08),
+          );
         if (!hit) return;
+        if (stairs.has(hit.object)) return stairs.get(hit.object);
         const { x, z } = hit.point;
         return floor.rooms.find(
           ({ bounds: [x0, z0, x1, z1] }) => x >= x0 && x < x1 && z >= z0 && z < z1,
@@ -431,7 +444,8 @@ export async function scene(
     hidden = false,
     previousTime = 0;
   let preview, inspection;
-  const lamps = floor.zones.filter((z) => z.rgb);
+  const lamps = floorLights(floor).filter((z) => z.rgb);
+  const lowerLights = below && floorLights(below);
   const spectrum = new T.Color();
   let loopTimer;
   let active = false,
@@ -548,7 +562,7 @@ export async function scene(
           .filter((k) => k.startsWith(':device:'))
           .map((k) => animated[k]),
         ...below.bindings.map((r) => animated[r.key]),
-        ...below.zones.map((z) => animated[z.id]),
+        ...lowerLights.map((z) => animated[z.id]),
       ]);
       render.autoClear = false;
       render.clearDepth();
@@ -669,6 +683,17 @@ export async function scene(
     fixture,
     project,
     pickRoom: (e) => current.pickRoom(pointerRay(e)),
+    // Older exports may only name the air devices. Resolve their position
+    // once from the model, including parent transforms and the floor scale.
+    deviceCenter(name) {
+      const node = current.scene.getObjectByName(name);
+      if (!node) return;
+      const box = new T.Box3().setFromObject(node);
+      if (box.isEmpty()) return;
+      const point = box.getCenter(new T.Vector3());
+      point.y -= floor.elevation;
+      return point.toArray();
+    },
     parkedBounds(name) {
       const node = current.models.get(name)?.node;
       if (!node) return;

@@ -5,6 +5,7 @@ import { hold, moreInfo, powerState } from './devices.js';
 import { AppliancePanel } from './appliances.js';
 import { Rooms } from './rooms.js';
 import {
+  floorLights,
   vehicleLabel,
   nextSolarEvent,
   config,
@@ -390,8 +391,14 @@ class ZenBaan extends HTMLElement {
     const hasPumpPreview = this.home.floors.some((f) =>
       f.rooms.some((r) => r.water_pump && !this.cfg.devices[r.id]?.water_pump),
     );
+    const hasTvPreview = this.home.floors.some((f) =>
+      f.rooms.some(
+        (r) =>
+          r.fixtures?.tv && !this.cfg.devices[r.id]?.tv && !this.cfg.devices[r.id]?.media_player,
+      ),
+    );
     this.el('.preview-switch').hidden = this.el('.preview-key').hidden =
-      !this.previewLights.length && !hasPumpPreview && !hasAirPreview;
+      !this.previewLights.length && !hasPumpPreview && !hasAirPreview && !hasTvPreview;
   }
   fail(error, retry) {
     this.message.textContent = error.message || 'Could not load this home.';
@@ -540,7 +547,7 @@ class ZenBaan extends HTMLElement {
         }
       }
       if (f.exterior) this.exteriorTools(f, mode);
-      else this.rooms = new Rooms(this);
+      if (!f.exterior || f.vehicles?.length) this.rooms = new Rooms(this);
       this.visibility();
       this.sync();
       loaded.listen(
@@ -635,7 +642,7 @@ class ZenBaan extends HTMLElement {
   }
   filterFooter() {
     const room = this.rooms?.current;
-    for (const z of this.floor.zones) {
+    for (const z of floorLights(this.floor)) {
       const button = this.buttons.get(z.id);
       button.hidden =
         (!!room && z.room !== room.id) || (this.hideUnlinked && !this.cfg.entities[z.id]);
@@ -643,7 +650,7 @@ class ZenBaan extends HTMLElement {
     this.el('footer').hidden = !this.el('footer button:not([hidden])');
   }
   createControls(f) {
-    for (const z of f.zones) {
+    for (const z of floorLights(f)) {
       const name = z.name || z.id;
       const override = this.cfg.controls.find(
         (c) => c.entity === this.cfg.entities[z.id] && c.rooms.includes(z.room),
@@ -833,9 +840,11 @@ class ZenBaan extends HTMLElement {
       ...this.rules.map((r) => r.gate_switch).filter(Boolean),
       ...Object.values(this.cfg.light_modes),
       ...[this.cfg.sunrise_entity, this.cfg.sunset_entity].filter(Boolean),
-      ...[...Object.values(this.cfg.devices), ...Object.values(this.cfg.tyres)].flatMap(
-        Object.values,
-      ),
+      ...[
+        ...Object.values(this.cfg.devices),
+        ...Object.values(this.cfg.tyres),
+        ...Object.values(this.cfg.vehicle_sensors),
+      ].flatMap(Object.values),
       ...this.cfg.controls.map((c) => c.entity),
     ].map((id) => [id, this.ha.states[id]]);
     const next = solarLighting(
@@ -845,6 +854,10 @@ class ZenBaan extends HTMLElement {
     );
     const zones = this.home.floors.flatMap((f) => f.zones);
     if (this.floor.exterior) next[':panels'] = this.panels;
+    for (const room of this.floor.rooms) {
+      const key = ':device:' + room.id + ':tv';
+      if (room.fixtures?.tv) next[key] = !!this.local[key];
+    }
     for (const [room, d] of Object.entries(this.cfg.devices)) {
       for (const kind of ['stove', 'tv', 'washer', 'dishwasher']) {
         const id = d[kind] || (kind === 'tv' && d.media_player);
@@ -885,7 +898,7 @@ class ZenBaan extends HTMLElement {
       if (next[key] > 0) count++;
       if (!ids[key]) preview = true;
     }
-    const live = this.floor.zones.filter((z) => ids[z.id]).length;
+    const live = floorLights(this.floor).filter((z) => ids[z.id]).length;
     const suffix = preview ? (live ? ' · ' + live + ' linked' : ' · Preview') : '';
     this.el('small').textContent =
       this.buttons.size && !this.floor.exterior
