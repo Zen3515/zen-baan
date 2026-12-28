@@ -734,6 +734,10 @@ aside .solar + button {
   max-width: calc(var(--step) - 4px);
   box-shadow: var(--float);
 }
+.compact.focused .rooms .device[data-circuit] .caption {
+  padding-inline: 3px;
+  font-size: 10px;
+}
 .focused .device .reading:not(:empty) {
   display: block;
   font-size: 10px;
@@ -1928,6 +1932,9 @@ footer button[data-air][aria-checked='true'] svg {
 .room-dock .room[data-air-group] .device {
   margin-inline: 0;
 }
+.compact .room-dock .room[data-air-group] {
+  min-width: calc(var(--count) * 46px);
+}
 .compact .room-dock .room[data-air-group] .device {
   width: 46px;
   height: 46px;
@@ -1935,7 +1942,9 @@ footer button[data-air][aria-checked='true'] svg {
 .compact .room-dock .room[data-air-group] .caption {
   padding: 2px;
   font-size: 10px;
-  max-width: 58px;
+  max-width: 46px;
+  white-space: normal;
+  line-height: 1.1;
   background: transparent;
   box-shadow: none;
 }
@@ -2191,4 +2200,78 @@ footer button[data-air][aria-checked='true'] svg {
   .bike-view .bike-group:not(.lower) button b {
     font-size: 11px;
   }
+}
+
+.desk-panel {
+  width: min(324px, calc(100% - 32px));
+  margin: auto;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 14px 60px #0003;
+}
+.desk-panel::backdrop {
+  background: #0c1e2866;
+}
+.desk-panel > button {
+  float: right;
+  margin: -6px -6px 0 0;
+}
+.desk-panel strong {
+  display: block;
+  font-size: 17px;
+}
+.desk-panel small,
+.desk-panel output {
+  display: block;
+  color: var(--dim);
+}
+.desk-panel output {
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+}
+.desk-panel > div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 16px 0;
+}
+.desk-panel > div button {
+  min-height: 56px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  font-weight: 600;
+}
+.desk-panel > div button:active {
+  background: var(--zen);
+  color: white;
+}
+.device[data-appliance='soundbar'][data-power='on'] {
+  background: var(--zen);
+  color: white;
+}
+
+/* Keep a long row of outdoor circuits clear of the gate controls. */
+.outside:not(.roof-view) .exterior-tools:has(button:nth-child(4)) {
+  flex-wrap: nowrap;
+  padding: 6px 5px 9px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  overscroll-behavior-inline: contain;
+}
+.outside.compact:not(.roof-view) .exterior-tools:has(button:nth-child(4)) {
+  max-width: calc(100% - 24px);
+  left: 12px;
+  right: auto;
+}
+.focused .device:is([data-desk], [data-appliance='soundbar']) svg {
+  width: 19px;
+  height: 19px;
+  margin-bottom: 11px;
+}
+.desk-panel > div:has(+ small[hidden]) {
+  margin-bottom: 0;
 }

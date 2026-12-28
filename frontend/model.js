@@ -1,4 +1,5 @@
 // Pure card configuration and state conversion. House data never selects an HA service.
+import { deskKeys } from './desk.js';
 import { sensorFields } from './vehicle-data.js';
 export const modes = ['auto', 'ultra', 'balanced', 'lite'];
 export const skies = ['auto', 'day', 'dusk', 'night'];
@@ -64,7 +65,8 @@ export function config(raw) {
       id.test(key) && typeof value === 'string' && safeEntity.test(value),
       'Invalid entity for ' + key,
     );
-    if (!['gate', 'vehicle', 'sun'].includes(key))
+    if (key === 'gate_lock') check(value.startsWith('lock.'), 'Choose a lock for gate_lock.');
+    else if (!['gate', 'vehicle', 'sun'].includes(key))
       check(
         /^(light|switch|input_boolean)\./.test(value),
         'Use a light, switch or input_boolean for ' + key,
@@ -161,19 +163,23 @@ export function config(raw) {
                   ? ['switch']
                   : name === 'water_pump'
                     ? ['switch']
-                    : name === 'media_player'
-                      ? ['media_player']
-                      : /^(washer|dishwasher)_(cycle|remaining)$/.test(name)
+                    : Object.hasOwn(deskKeys, name)
+                      ? ['button', 'input_button']
+                      : name === 'desk_height'
                         ? ['sensor']
-                        : ['tv', 'stove', 'washer', 'dishwasher'].includes(name)
-                          ? [
-                              'sensor',
-                              'binary_sensor',
-                              'switch',
-                              'input_boolean',
-                              ...(name === 'tv' ? ['media_player'] : []),
-                            ]
-                          : [];
+                        : ['media_player', 'soundbar'].includes(name)
+                          ? ['media_player']
+                          : /^(washer|dishwasher)_(cycle|remaining)$/.test(name)
+                            ? ['sensor']
+                            : ['tv', 'stove', 'washer', 'dishwasher'].includes(name)
+                              ? [
+                                  'sensor',
+                                  'binary_sensor',
+                                  'switch',
+                                  'input_boolean',
+                                  ...(name === 'tv' ? ['media_player'] : []),
+                                ]
+                              : [];
         check(
           typeof entity === 'string' &&
             safeEntity.test(entity) &&
@@ -187,6 +193,13 @@ export function config(raw) {
     check(
       !airConflict(cfg, room, fields),
       'Select distinct entities for the tower fan, swing and purifier.',
+    );
+    const deskButtons = Object.keys(deskKeys)
+      .map((k) => fields[k])
+      .filter(Boolean);
+    check(
+      new Set(deskButtons).size === deskButtons.length,
+      'Choose a distinct button for each desk action.',
     );
     if (fields.water_pump)
       check(
@@ -276,7 +289,7 @@ export function manifest(data) {
   check(Array.isArray(data?.floors) && data.floors.length, 'The house needs at least one floor.');
   const roomIds = new Set();
   const ids = new Set(),
-    zones = new Set(['gate', 'gate_switch', 'vehicle', 'sun', 'sky']);
+    zones = new Set(['gate', 'gate_switch', 'gate_lock', 'vehicle', 'sun', 'sky']);
   let vehicles = 0;
   const floors = data.floors.map((raw, i) => {
     const f = { elevation: i * 3, scale: 1, zones: [], rooms: [], ...raw };
@@ -320,6 +333,18 @@ export function manifest(data) {
             ),
           'Invalid fixture cutaway for ' + r.id,
         );
+      const lift = r.desk_lift;
+      if (lift != null)
+        check(
+          point(r.fixtures?.desk) &&
+            typeof lift.node === 'string' &&
+            lift.node.trim() &&
+            [lift.seated_cm, lift.standing_cm, lift.units_per_meter].every(
+              (v) => Number.isFinite(v) && v > 0,
+            ) &&
+            lift.standing_cm > lift.seated_cm,
+          'Invalid desk lift for ' + r.id,
+        );
       const indicators = r.air_devices?.indicators;
       if (indicators != null)
         check(
@@ -328,6 +353,7 @@ export function manifest(data) {
             Object.entries(indicators).every(
               ([part, lamps]) =>
                 ['tower', 'purifier'].includes(part) &&
+                !!r.air_devices[part] &&
                 Array.isArray(lamps) &&
                 lamps.every(
                   (l) => Array.isArray(l) && l.length === 4 && l.every(Number.isFinite) && l[3] > 0,
@@ -343,9 +369,12 @@ export function manifest(data) {
           b[0] < b[2] &&
           b[1] < b[3] &&
           (r.air_devices == null ||
-            ['tower', 'purifier'].every(
-              (k) => typeof r.air_devices[k] === 'string' && r.air_devices[k].length,
-            )) &&
+            (['tower', 'purifier'].some((k) => r.air_devices[k]) &&
+              ['tower', 'purifier'].every(
+                (k) =>
+                  r.air_devices[k] === undefined ||
+                  (typeof r.air_devices[k] === 'string' && r.air_devices[k].trim()),
+              ))) &&
           (r.water_pump == null || typeof r.water_pump === 'boolean') &&
           (!r.anchor || point(r.anchor)) &&
           (!r.fixtures || Object.values(r.fixtures).every(point)) &&
@@ -422,17 +451,15 @@ export function manifest(data) {
             info.bounds.every(Number.isFinite)),
         'Invalid parked vehicle bounds.',
       );
+      const validPoint = (xy) =>
+        Array.isArray(xy) &&
+        xy.length === 2 &&
+        xy.every((v) => Number.isFinite(v) && v >= 0 && v <= 1);
       check(
         typeof info.image === 'string' &&
           info.image.endsWith('.webp') &&
-          Object.keys(wheelsFor(vehicle)).every((k) => {
-            const xy = info.wheels?.[k];
-            return (
-              Array.isArray(xy) &&
-              xy.length === 2 &&
-              xy.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
-            );
-          }),
+          (!('engine' in info) || validPoint(info.engine)) &&
+          Object.keys(wheelsFor(vehicle)).every((k) => validPoint(info.wheels?.[k])),
         'Invalid tyre image or wheel points.',
       );
       assets.push(info.image);
@@ -440,7 +467,7 @@ export function manifest(data) {
     for (const z of f.zones) {
       check(
         typeof z.id === 'string' && id.test(z.id || '') && !zones.has(z.id),
-        'Use unique zone IDs. Reserved IDs are gate, gate_switch, vehicle, sky and sun.',
+        'Use unique zone IDs. Reserved IDs are gate, gate_switch, gate_lock, vehicle, sky and sun.',
       );
       zones.add(z.id);
       if (z.flight != null)

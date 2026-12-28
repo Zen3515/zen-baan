@@ -78,9 +78,10 @@ export function inspectionView(model, canvas, draw, position) {
         );
   }
   const parts = {};
+  let engine;
   if (slots === bikeWheels) {
     for (const [key, t, z] of [
-      ['power', 0.3, 0.22],
+      ['power', 0.5, 0.05],
       ['controls', 0.7, 0.59],
       ['air', 0.68, 0.253],
     ]) {
@@ -88,6 +89,10 @@ export function inspectionView(model, canvas, draw, position) {
       pt.y += size.y * z;
       parts[key] = pt;
     }
+    const left = wheelNodes[vehicle.node + '_EngineL'];
+    const right = wheelNodes[vehicle.node + '_EngineR'];
+    if (left && right)
+      engine = [right.getWorldPosition(new T.Vector3()), left.getWorldPosition(new T.Vector3())];
   }
   const fill = new T.HemisphereLight(0xfffaf0, 0xc8d9f0, 1.55);
   const key = new T.DirectionalLight(0xfff4e5, 2.25);
@@ -138,6 +143,12 @@ export function inspectionView(model, canvas, draw, position) {
         // A dashed lead identifies a tyre behind the bodywork.
         const far = slots !== bikeWheels && camera.position.x * pt.x < 0;
         points[k] = [((1 + p.x) * w) / 2, ((1 - p.y) * h) / 2, far];
+      }
+      // Follow the visible crankcase. Interpolate across the engine when
+      // rotating past either end of the bike to avoid a sudden side flip.
+      if (engine) {
+        const side = camera.position.x / camera.position.length();
+        parts.power.lerpVectors(engine[0], engine[1], (1 + side) / 2);
       }
       const projected = {};
       for (const [key, pt] of Object.entries(parts)) {

@@ -49,8 +49,14 @@ try {
       const result = await card.evaluate(
         async (c, { node, side }) => {
           const bounds = c.view.parkedBounds(node);
+          let engine;
+          const relative = (p) => p.slice(0, 2).map((t) => +((t - 500) / side + 0.5).toFixed(5));
           const points = await new Promise((resolve) => {
-            if (!c.view.inspect(node, resolve)) resolve(null);
+            const capture = (wheels, _w, _h, parts) => {
+              if (parts?.power) engine = relative(parts.power);
+              resolve(wheels);
+            };
+            if (!c.view.inspect(node, capture)) resolve(null);
           });
           if (!points) return;
           const img = document.createElement('canvas');
@@ -58,24 +64,23 @@ try {
           const ctx = img.getContext('2d');
           ctx.drawImage(c.stage.querySelector('canvas'), (side - 1000) / 2, (side - 1000) / 2);
           const wheels = Object.fromEntries(
-            Object.entries(points).map(([key, p]) => [
-              key,
-              p.slice(0, 2).map((t) => +((t - 500) / side + 0.5).toFixed(5)),
-            ]),
+            Object.entries(points).map(([key, p]) => [key, relative(p)]),
           );
           return {
             bounds: bounds.map((t) => +t.toFixed(5)),
             wheels,
+            engine,
             encoded: img.toDataURL('image/webp', 0.95).split(',')[1],
           };
         },
         { node: v.node, side },
       );
       if (!result) continue;
-      const { bounds, wheels, encoded } = result;
+      const { bounds, wheels, engine, encoded } = result;
       const image = 'tyres-' + v.node + '.webp';
       await writeFile(resolve(output, image), Buffer.from(encoded, 'base64'));
       v.inspection = { image, wheels, bounds };
+      if (engine) v.inspection.engine = engine;
       console.log(v.node, bounds, wheels);
     }
   }

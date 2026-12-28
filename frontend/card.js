@@ -1,3 +1,4 @@
+import { deskEntity, deskStatus } from './desk.js';
 import { AirDevices } from './air-devices.js';
 import { WaterPumps } from './water-pump.js';
 import { Commands, lampColor } from './commands.js';
@@ -22,7 +23,14 @@ import { lite } from './lite.js';
 import { control, icon, shell } from './ui.js';
 import applianceStyles from './appliances.css' with { type: 'text' };
 import styles from './style.css' with { type: 'text' };
-import { connect, motionValue, motionKey, describeMotion, gateSeconds } from './animations.js';
+import {
+  connect,
+  motionValue,
+  motionKey,
+  describeMotion,
+  gateSeconds,
+  gateActuator,
+} from './animations.js';
 import './editor.js';
 
 let capabilities;
@@ -176,7 +184,7 @@ class ZenBaan extends HTMLElement {
     };
     this.ui.onkeydown = (e) => {
       if (e.key === 'Escape') {
-        if (this.appliances.dialog.open) return;
+        if (this.appliances.dialog.open || this.rooms?.desk?.dialog.open) return;
         if (this.rooms?.cameras.dialog?.open) {
           e.preventDefault();
           e.stopPropagation();
@@ -242,6 +250,7 @@ class ZenBaan extends HTMLElement {
     const userId = hass.user?.id;
     if (this.home && userId !== this.viewerId) this.stop();
     this.viewerId = userId;
+    const connectionChanged = this.ha?.connected !== hass.connected;
     this.ha = hass;
     this.theme();
     if (!this.home) {
@@ -249,7 +258,7 @@ class ZenBaan extends HTMLElement {
       return;
     }
     this.rooms?.cameras.refresh();
-    if (this.watch.some(([id, prev]) => hass.states[id] !== prev)) this.sync();
+    if (connectionChanged || this.watch.some(([id, prev]) => hass.states[id] !== prev)) this.sync();
   }
   connectedCallback() {
     window.addEventListener('resize', this.sizeToView);
@@ -384,21 +393,25 @@ class ZenBaan extends HTMLElement {
     const hasAirPreview = this.home.floors.some((f) =>
       f.rooms.some(
         (r) =>
-          r.air_devices &&
-          (!this.cfg.devices[r.id]?.tower_fan || !this.cfg.devices[r.id]?.purifier),
+          (r.air_devices?.tower && !this.cfg.devices[r.id]?.tower_fan) ||
+          (r.air_devices?.purifier && !this.cfg.devices[r.id]?.purifier),
       ),
     );
     const hasPumpPreview = this.home.floors.some((f) =>
       f.rooms.some((r) => r.water_pump && !this.cfg.devices[r.id]?.water_pump),
     );
-    const hasTvPreview = this.home.floors.some((f) =>
+    const hasFixturePreview = this.home.floors.some((f) =>
       f.rooms.some(
         (r) =>
-          r.fixtures?.tv && !this.cfg.devices[r.id]?.tv && !this.cfg.devices[r.id]?.media_player,
+          (r.fixtures?.tv &&
+            !this.cfg.devices[r.id]?.tv &&
+            !this.cfg.devices[r.id]?.media_player) ||
+          (r.fixtures?.soundbar && !this.cfg.devices[r.id]?.soundbar) ||
+          (r.fixtures?.desk && !deskEntity(this.cfg.devices[r.id])),
       ),
     );
     this.el('.preview-switch').hidden = this.el('.preview-key').hidden =
-      !this.previewLights.length && !hasPumpPreview && !hasAirPreview && !hasTvPreview;
+      !this.previewLights.length && !hasPumpPreview && !hasAirPreview && !hasFixturePreview;
   }
   fail(error, retry) {
     this.message.textContent = error.message || 'Could not load this home.';
@@ -682,15 +695,14 @@ class ZenBaan extends HTMLElement {
       const displayName = vehicleLabel(f.base || f, rule, this.cfg);
       const label = displayName || rule.name || rule.id;
       const local = (!rule.sync || !rule.entity) && (key.startsWith('@') || key === 'gate');
-      const badge = document.createElement(
-        rule.gate_switch || rule.control || local ? 'button' : 'div',
-      );
+      const actuator = gateActuator(rule);
+      const badge = document.createElement(actuator || rule.control || local ? 'button' : 'div');
       badge.dataset.binding = rule.id;
-      if (key === 'gate' && (local || rule.gate_switch)) badge.className = 'gate-command';
+      if (key === 'gate' && (local || actuator)) badge.className = 'gate-command';
       badge.innerHTML =
         icon(key === 'vehicle' ? 'car' : key === 'gate' ? 'gate' : 'play') + '<span></span>';
       badge.title = label + (rule.sync && rule.entity ? ' · ' + rule.entity : ' · Preview');
-      if (rule.gate_switch || (local && key === 'gate')) {
+      if (actuator || (local && key === 'gate')) {
         badge.setAttribute('aria-haspopup', 'dialog');
         badge.onclick = () => this.askGate(rule);
       } else if (rule.control) {
@@ -722,25 +734,33 @@ class ZenBaan extends HTMLElement {
   askGate(rule) {
     if (this.gateRequest || this.motion || this.commands.gate || !this.status.has(rule)) return;
     const position = this.state.gate;
-    if (position == null || (rule.gate_switch && !this.commands.gateReady(rule))) return;
-    const action = position === 0 ? 'Open' : position === 1 ? 'Close' : 'Toggle';
-    const preview = !rule.gate_switch;
-    this.el('#gate-question').textContent =
-      action + ' the gate' + (preview ? ' in preview' : '') + '?';
-    const detail =
-      position === 0
-        ? 'The gate is closed.'
-        : position === 1
-          ? 'The gate is open.'
-          : 'The gate is ' +
-            describeMotion(rule, position) +
-            ' open. The switch may open, close or stop it.';
-    this.el('#gate-detail').textContent = preview ? 'This only changes the illustration.' : detail;
-    this.el('.gate-confirm').textContent = action + ' gate';
+    const actuator = gateActuator(rule);
+    if (position == null || (actuator && !this.commands.gateReady(rule))) return;
+    if (rule.gate_lock) {
+      const lockName = this.ha.states[actuator].attributes?.friendly_name || actuator;
+      this.el('#gate-question').textContent = 'Unlock the door?';
+      this.el('#gate-detail').textContent =
+        lockName + ' · The door is closed. Close and lock it manually after entry.';
+      this.el('.gate-confirm').textContent = 'Unlock door';
+    } else {
+      const action = position === 0 ? 'Open' : position === 1 ? 'Close' : 'Toggle';
+      this.el('#gate-question').textContent =
+        action + ' the gate' + (!actuator ? ' in preview' : '') + '?';
+      this.el('#gate-detail').textContent = !actuator
+        ? 'This only changes the illustration.'
+        : position === 0
+          ? 'The gate is closed.'
+          : position === 1
+            ? 'The gate is open.'
+            : 'The gate is ' +
+              describeMotion(rule, position) +
+              ' open. The switch may open, close or stop it.';
+      this.el('.gate-confirm').textContent = action + ' gate';
+    }
     this.gateRequest = {
       rule,
       position,
-      relay: this.ha.states[rule.gate_switch]?.state,
+      actuatorState: this.ha.states[actuator]?.state,
       timer: setTimeout(() => this.dismissGate(), 30000),
     };
     this.prompt.showModal();
@@ -753,14 +773,15 @@ class ZenBaan extends HTMLElement {
     this.prompt.close();
   }
   gateUnchanged() {
-    const { rule, position, relay } = this.gateRequest;
+    const { rule, position, actuatorState } = this.gateRequest;
+    const actuator = gateActuator(rule);
     return (
       !this.motion &&
       this.status.has(rule) &&
-      (rule.gate_switch
+      (actuator
         ? this.commands.gateReady(rule) &&
           motionValue(rule, this.ha.states[rule.entity]) === position &&
-          this.ha.states[rule.gate_switch]?.state === relay
+          this.ha.states[actuator]?.state === actuatorState
         : this.local.gate === position)
     );
   }
@@ -770,7 +791,7 @@ class ZenBaan extends HTMLElement {
     const ready = this.gateUnchanged() && this.isConnected && !document.hidden && !this.offscreen;
     this.dismissGate();
     if (!ready) return this.notice('Gate status changed. Check the gate and try again.');
-    if (rule.gate_switch) return this.commands.commandGate(rule);
+    if (gateActuator(rule)) return this.commands.commandGate(rule);
     this.local.gate = position === 0 ? 1 : 0;
     this.sync();
   }
@@ -837,7 +858,7 @@ class ZenBaan extends HTMLElement {
       ...Object.values(ids),
       sun,
       ...tracked,
-      ...this.rules.map((r) => r.gate_switch).filter(Boolean),
+      ...this.rules.map(gateActuator).filter(Boolean),
       ...Object.values(this.cfg.light_modes),
       ...[this.cfg.sunrise_entity, this.cfg.sunset_entity].filter(Boolean),
       ...[
@@ -855,11 +876,17 @@ class ZenBaan extends HTMLElement {
     const zones = this.home.floors.flatMap((f) => f.zones);
     if (this.floor.exterior) next[':panels'] = this.panels;
     for (const room of this.floor.rooms) {
-      const key = ':device:' + room.id + ':tv';
-      if (room.fixtures?.tv) next[key] = !!this.local[key];
+      for (const kind of ['tv', 'soundbar']) {
+        const key = ':device:' + room.id + ':' + kind;
+        if (room.fixtures?.[kind]) next[key] = !!this.local[key];
+      }
+      if (room.fixtures?.desk) {
+        const { key, height } = deskStatus(this, room);
+        next[key] = height;
+      }
     }
     for (const [room, d] of Object.entries(this.cfg.devices)) {
-      for (const kind of ['stove', 'tv', 'washer', 'dishwasher']) {
+      for (const kind of ['stove', 'tv', 'soundbar', 'washer', 'dishwasher']) {
         const id = d[kind] || (kind === 'tv' && d.media_player);
         if (id) next[':device:' + room + ':' + kind] = powerState(this.ha.states[id]);
       }
@@ -874,7 +901,7 @@ class ZenBaan extends HTMLElement {
     if (this.commands.gate) next.gate = this.commands.gatePosition(next.gate);
     for (const z of zones) {
       const key = z.id;
-      next[key] = ids[key] ? this.commands.level(ids[key]) : (this.local[key] ?? 0);
+      next[key] = ids[key] ? this.commands.level(ids[key], z.rgb) : (this.local[key] ?? 0);
       if (z.rgb) {
         const mode = this.cfg.light_modes[key];
         const loop = mode && this.commands.level(mode) > 0;
@@ -932,7 +959,27 @@ class ZenBaan extends HTMLElement {
       const val = next[r.key];
       let title =
         (displayName || r.key.startsWith('@') ? label + ' · ' : '') + describeMotion(r, val);
-      if (r.key === 'gate' && badge.tagName === 'BUTTON' && !r.control) {
+      if (r.gate_lock) {
+        const waiting = !!this.commands.gate;
+        const lock = this.ha.states[r.gate_lock]?.state;
+        badge.disabled = !this.commands.gateReady(r);
+        badge.setAttribute('aria-busy', waiting);
+        if (!badge.disabled) title += ' · Unlock';
+        else if (waiting) title += ' · Waiting…';
+        else if (val === 0 && lock === 'unlocked') title += ' · Unlocked';
+        badge.title = waiting
+          ? 'Waiting for the door sensor'
+          : val === 1
+            ? 'Door open · Close and lock manually'
+            : val == null
+              ? 'Door sensor unavailable'
+              : !badge.disabled
+                ? 'Unlock door'
+                : lock === 'unlocked'
+                  ? 'Door closed · Lock manually'
+                  : 'Unlock unavailable';
+        badge.setAttribute('aria-label', badge.title);
+      } else if (r.key === 'gate' && badge.tagName === 'BUTTON' && !r.control) {
         const pending = this.commands.gate;
         badge.disabled = r.gate_switch ? !this.commands.gateReady(r) : !!this.motion;
         badge.setAttribute('aria-busy', !!pending);

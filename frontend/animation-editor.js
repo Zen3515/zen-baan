@@ -11,6 +11,7 @@ import {
   positionGate,
   controlAllowed,
   motionValue,
+  describeMotion,
 } from './animations.js';
 import { icon } from './ui.js';
 
@@ -59,11 +60,13 @@ const markup = `
     <label id="match" hidden>Active state<input id="state" type="text" placeholder="e.g. cleaning"></label>
     <div id="entity"></div>
     <div id="gate-command" hidden>
-      <ha-form></ha-form>
+      <label hidden><input type="checkbox" id="gate-contact-invert">On means closed</label>
+      <ha-form id="gate-relay"></ha-form>
+      <ha-form id="gate-unlock" hidden></ha-form>
+      <small id="gate-help"></small>
       <label>Sensor timeout (seconds)<input type="number" min="3" max="180" step="1" placeholder="15" id="gate-timeout"></label>
       <small id="timeout-help" hidden></small>
       <label><input type="checkbox" id="gate-invert">100% means closed</label>
-      <small>Choose a binary sensor (on means open) or a position sensor (0–100%, normally 100% open). Confirm to send one toggle. With a percentage sensor, movement starts only when the reading changes. Leave the switch empty for read-only status.</small>
     </div>
     <small id="presence-help" hidden>Choose a presence sensor or tracker. On or home means parked. Off or away means the vehicle has left.</small>
     <div class="checks">
@@ -133,7 +136,14 @@ export class AnimationEditor {
       if (el('mode').value === 'loop') this.resetPreview();
       this.changed();
     };
-    for (const id of ['speed', 'sync', 'control', 'gate-invert', 'gate-smooth'])
+    for (const id of [
+      'speed',
+      'sync',
+      'control',
+      'gate-invert',
+      'gate-contact-invert',
+      'gate-smooth',
+    ])
       el(id).onchange = () => this.changed();
     for (const id of ['label', 'state']) el(id).oninput = () => this.changed();
     el('replace').onchange = () => this.validate();
@@ -156,13 +166,22 @@ export class AnimationEditor {
       this.setEntity(e.detail.value.entity);
     });
     this.el('entity').append(this.picker);
-    this.command = this.el('gate-command').querySelector('ha-form');
+    this.command = this.el('gate-relay');
     this.command.schema = [{ name: 'gate_switch', selector: { entity: { domain: 'switch' } } }];
     this.command.computeLabel = () => 'Gate toggle switch (optional)';
     this.command.addEventListener('value-changed', (e) => {
       e.stopPropagation();
       this.switchID = e.detail.value.gate_switch || '';
       this.command.data = this.switchID ? { gate_switch: this.switchID } : {};
+      this.changed();
+    });
+    this.unlock = this.el('gate-unlock');
+    this.unlock.schema = [{ name: 'gate_lock', selector: { entity: { domain: 'lock' } } }];
+    this.unlock.computeLabel = () => 'Door lock · unlock only (optional)';
+    this.unlock.addEventListener('value-changed', (e) => {
+      e.stopPropagation();
+      this.lockID = e.detail.value.gate_lock || '';
+      this.unlock.data = this.lockID ? { gate_lock: this.lockID } : {};
       this.changed();
     });
     for (const id of ['gate-timeout', 'gate-open', 'gate-close'])
@@ -172,6 +191,7 @@ export class AnimationEditor {
     this.ha = ha;
     this.picker.hass = ha;
     this.command.hass = ha;
+    this.unlock.hass = ha;
     if (this.opened && !this.el('fields').hidden) this.liveLabel();
   }
   setEntity(id) {
@@ -290,6 +310,9 @@ export class AnimationEditor {
     options(el('reverse'), [['', 'Play backward'], ...clipList], rule.reverse_clip || '');
     this.switchID = rule.gate_switch || '';
     this.command.data = this.switchID ? { gate_switch: this.switchID } : {};
+    this.lockID = rule.gate_lock || '';
+    this.unlock.data = this.lockID ? { gate_lock: this.lockID } : {};
+    el('gate-contact-invert').checked = !!rule.on_means_closed;
     el('gate-invert').checked = !!rule.invert_position;
     el('gate-timeout').value = rule.gate_timeout ?? '';
     el('gate-open').value = rule.gate_open_seconds ?? '';
@@ -344,9 +367,16 @@ export class AnimationEditor {
       ...(role === 'gate' && this.entity.startsWith('sensor.') && el('gate-invert').checked
         ? { invert_position: true }
         : {}),
-      ...(role === 'gate' && this.switchID && el('sync').checked
+      ...(role === 'gate' &&
+      this.entity.startsWith('binary_sensor.') &&
+      ['binary', 'position'].includes(mode) &&
+      el('gate-contact-invert').checked
+        ? { on_means_closed: true }
+        : {}),
+      ...(role === 'gate' && (this.switchID || this.lockID) && el('sync').checked
         ? {
-            gate_switch: this.switchID,
+            ...(this.switchID ? { gate_switch: this.switchID } : {}),
+            ...(this.lockID ? { gate_lock: this.lockID } : {}),
             ...(el('gate-timeout').value ? { gate_timeout: Number(el('gate-timeout').value) } : {}),
           }
         : {}),
@@ -378,6 +408,17 @@ export class AnimationEditor {
     if (gate && this.entity.startsWith('sensor.') && el('mode').value === 'binary')
       el('mode').value = 'position';
     el('gate-travel').hidden = !gate || !['binary', 'position'].includes(el('mode').value);
+    const contact = this.entity.startsWith('binary_sensor.') && !el('gate-travel').hidden;
+    el('gate-contact-invert').parentElement.hidden = !contact;
+    this.command.hidden = !!this.lockID;
+    this.unlock.hidden = !this.lockID && (!contact || !!this.switchID);
+    el('gate-help').textContent = this.lockID
+      ? 'Only the sensor moves the door. Confirm to unlock once. Close and lock by hand.'
+      : this.switchID
+        ? 'Confirm to send one toggle. Clear the switch to change the action.'
+        : contact
+          ? 'On normally means open. Choose a switch or an unlock-only lock. Leave both empty for read-only status.'
+          : 'Use a 0–100% sensor for position or a binary sensor for open and closed. Unlock only requires a binary sensor.';
     const timing = this.travelSettings();
     el('speed').disabled = !!timing.gate_open_seconds;
     el('gate-close').placeholder = timing.gate_open_seconds ? 'Same as opening' : 'Clip speed';
@@ -388,7 +429,7 @@ export class AnimationEditor {
     el('gate-timeout').placeholder = String(suggested);
     const timeout = Number(el('gate-timeout').value) || suggested;
     el('gate-timeout').parentElement.hidden = measured;
-    el('timeout-help').hidden = measured || !this.switchID;
+    el('timeout-help').hidden = measured || !(this.switchID || this.lockID);
     el('timeout-help').textContent =
       timeout <= Math.max(timing.gate_open_seconds || 0, timing.gate_close_seconds || 0)
         ? 'This timeout may expire before the gate arrives. Allow at least ' +
@@ -396,7 +437,7 @@ export class AnimationEditor {
           ' seconds.'
         : 'Leave blank for automatic timing (' + suggested + ' s).';
     el('gate-command').hidden = !gate || !el('sync').checked;
-    el('gate-timeout').disabled = measured || !this.switchID;
+    el('gate-timeout').disabled = measured || !(this.switchID || this.lockID);
     el('presence-help').hidden = el('mode').value !== 'presence';
     el('match').hidden = el('mode').value !== 'match';
     el('reverse').disabled = el('mode').value === 'loop';
@@ -420,12 +461,20 @@ export class AnimationEditor {
       try {
         v = motionValue(this.draft(), this.ha.states[this.entity]);
       } catch {}
-      text =
-        (v == null ? 'No position available' : 'Current position ' + Math.round(v * 100) + '%') +
-        ' · ' +
-        (el('control').checked
-          ? 'Tap the dashboard status to open Home Assistant controls.'
-          : 'Read only');
+      if (el('role').value === 'gate' && this.lockID) {
+        text =
+          'Door · ' +
+          describeMotion({ id: 'gate' }, v) +
+          ' · Lock · ' +
+          (this.ha.states[this.lockID]?.state || 'unknown');
+      } else {
+        text =
+          (v == null ? 'No position available' : 'Current position ' + Math.round(v * 100) + '%') +
+          ' · ' +
+          (el('control').checked
+            ? 'Tap the dashboard status to open Home Assistant controls.'
+            : 'Read only');
+      }
     }
     if (el('role').value === 'gate' && this.switchID && el('sync').checked)
       text = this.smoothGate()

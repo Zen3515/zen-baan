@@ -147,3 +147,26 @@ test('ambient clip repeats without an entity, yields to controls and rests when 
   assert.equal(leaf.position.x, 10);
   manual.dispose();
 });
+
+test('a local entrance and independent sliding doors have no shared command', () => {
+  const home = { floors: [{ id: 'main' }] };
+  const doors = [
+    { id: 'gate', floor: 'main', clip: 'Access', mode: 'position', sync: false },
+    { id: 'glass', floor: 'main', clip: 'Slide', sync: false },
+    { id: 'meeting', floor: 'main', clip: 'Hinge', entity: 'binary_sensor.meeting' },
+  ];
+  const rules = connect(home, { animations: doors });
+  assert.deepEqual(
+    home.floors[0].bindings.map((r) => r.key),
+    ['gate', '@glass', '@meeting'],
+  );
+  assert.deepEqual(
+    rules.map((r) => r.sync),
+    [false, false, true],
+  );
+  assert.ok(rules.every((r) => !r.gate_switch && !r.gate_lock && !r.control));
+  assert.equal(motionValue(rules[2], { state: 'on' }), 1);
+  assert.equal(motionValue(rules[2], { state: 'off' }), 0);
+  assert.equal(controlAllowed('lock.front'), false);
+  assert.throws(() => normalize({ ...doors[2], gate_lock: 'lock.front' }));
+});

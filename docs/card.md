@@ -106,9 +106,29 @@ Add these fields to the corresponding floor object. Bounds use `[minimum X, mini
 
 1. Open **Animations** and select **Gate**. Keep `Gate_Open` as the forward clip, `Gate_Close` as the return clip and **Follow position** as the trigger. Existing binary mappings still work. Leave synchronization on.
 2. Select the **Gate position sensor**. Use a `binary_sensor` with `on` for open and `off` for closed, or a `sensor` with values from 0 to 100. Check **100% means closed** for a reversed percentage sensor. A value of 72 then displays as 28% open. Leave the checkbox clear when 100% means open. Invalid and out-of-range readings are unknown. With only this sensor, the card reports position without sending commands.
-3. To enable direct operation, select a **Gate toggle switch**. Tapping the gate asks **Open the gate?** or **Close the gate?**. For a partially open gate the card shows the percentage and asks before toggling. Cancel, Escape or a tap outside dismisses the prompt. It also expires after 30 seconds or if the sensor or switch changes. Confirming sends one [Home Assistant switch toggle](https://www.home-assistant.io/integrations/switch/). Use this option for a switch where a change of state triggers the gate. There is no automatic second pulse or retry. Only binary sensors use **Sensor timeout**.
+3. For a relay-operated gate, select a **Gate toggle switch**. For a door that only unlocks, use [Unlock only](#unlock-only) below. Tapping the gate asks **Open the gate?** or **Close the gate?**. For a partially open gate the card shows the percentage and asks before toggling. Cancel, Escape or a tap outside dismisses the prompt. It also expires after 30 seconds or if the sensor or switch changes. Confirming sends one [Home Assistant switch toggle](https://www.home-assistant.io/integrations/switch/). Use this option for a switch where a change of state triggers the gate. There is no automatic second pulse or retry. Only binary sensors use **Sensor timeout**.
 4. Choose **Apply mapping** and save the card. For a percentage sensor, leave **Smooth position updates** enabled. Timing fields are optional. If you know the full opening and closing times, you can enter them to set the initial pace. Leave closing blank to reuse the opening time.
 5. Select **Vehicle**. For the SUV, use `SUV_Drive_Out` and `SUV_Reverse_In`. Pick **Away / home** and a presence entity. A binary presence sensor reports `on` for parked and `off` for away. A device tracker reports `home` for parked. Apply the mapping and save the card.
+
+### Unlock only
+
+For a door you close and lock by hand, keep its existing **Gate** mapping, floor and clips. Use **Follow position** or **On / off** with synchronization enabled.
+
+1. Under **Gate position sensor**, select the [binary contact](https://www.home-assistant.io/integrations/binary_sensor/). By default, `on` means open. Check **On means closed** if the raw state is `on` when closed.
+2. Clear **Gate toggle switch** if assigned. In **Door lock · unlock only**, select the separate `lock.*` entity. Check the editor's door and lock readings against the physical door.
+3. Select **Apply mapping** and save. A closed door and a lock reporting `locked` enable **Closed · Unlock**. Tap it and confirm **Unlock door**. The card sends one [`lock.unlock`](https://www.home-assistant.io/integrations/lock/) request. It never sends a lock, open or toggle command to that lock.
+
+The contact alone drives the illustration. A service response or lock state change cannot open the illustrated door. The button waits for the contact to report open. A failure or timeout shows a warning without retrying. An open door, a disconnected dashboard, an unavailable sensor or a lock outside the locked state disables unlocking. Closing and locking by hand send no commands. Leave both actuator fields empty for read-only status.
+
+For YAML, merge these example fields into the existing `id: gate` item in `animations`. Use your own entity IDs and remove any `gate_switch` field.
+
+```yaml
+entity: binary_sensor.front_door
+gate_lock: lock.front_door
+on_means_closed: false
+```
+
+If the card uses the house's default clips without an `animations` list, assign the contact to `entities.gate` and the lock to `entities.gate_lock`. Set `on_means_closed` at card level if needed.
 
 ### Smooth gate motion
 
@@ -118,11 +138,11 @@ The 3D gate follows the same path whether you use the dashboard or a physical re
 
 Turning smoothing off uses the configured travel time or clip speed to approach each reading. Sliding gates compensate for acceleration baked into the clip in both modes. Rotation-only gates keep their original curve. Reduced motion applies readings immediately. Lite shows fixed open or closed images with the actual percentage on the badge.
 
-**Binary sensors.** After a confirmed command the illustration starts immediately and displays **Opening…** or **Closing…**. A second command is blocked until the sensor confirms the change, the request fails or the timeout expires. If the sensor does not confirm, the card returns to the reported state and displays a warning. Enter the full trip times for the best match. Automatic timeout is five seconds beyond the longer configured trip, with a minimum of 15 seconds. You can override this with a value from 3 to 180 seconds.
+**Binary sensors with a toggle switch.** After a confirmed command the illustration starts immediately and displays **Opening…** or **Closing…**. A second command is blocked until the sensor confirms the change, the request fails or the timeout expires. If the sensor does not confirm, the card returns to the reported state and displays a warning. Enter the full trip times for the best match. Automatic timeout is five seconds beyond the longer configured trip, with a minimum of 15 seconds. You can override this with a value from 3 to 180 seconds.
 
 An unavailable gate sensor or switch disables the command. Vehicle presence changes never operate the physical gate.
 
-If neither gate state nor gate switch is assigned, tap the gate status and confirm for a local preview. Gate lighting is separate. The gate bulb only affects the lanterns in a model with a separate lighting circuit. Lite shows the open or closed image when the house includes those assets.
+If no gate sensor or actuator is assigned, tap the gate status and confirm for a local preview. Gate lighting is separate. The gate bulb only affects the lanterns in a model with a separate lighting circuit. Lite shows the open or closed image when the house includes those assets.
 
 For a card without a custom `animations` list, these example fields go under the card. Replace all example device IDs with your own before use. Merge existing `entities` mappings. If you already have an `animations` list, use the visual editor instead. It stores the gate sensor as `entity`, the command switch as `gate_switch`, and inversion as `invert_position` on the gate rule. For a binary sensor, put `gate_timeout` on that rule too. The three timing and smoothing fields below also go on that rule when using `animations`.
 
@@ -142,7 +162,7 @@ gate_smoothing: true
 
 ## RGB fixtures
 
-Use **Home** to map a single RGB `light.*` entity. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color. Hold the light button to open Home Assistant’s own color and effect controls.
+Use **Home** to map a single RGB `light.*` entity. The glow waits for Home Assistant to confirm power and report a color or effect. If the light reports white mode, the glow uses white. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color. Hold the light button to open Home Assistant’s own color and effect controls.
 
 ### Upgrade from 0.3.1
 
@@ -170,7 +190,7 @@ Open **Devices** in the visual editor. Select a room or outdoor area to assign c
 - **Tyres** appears on floors with mapped vehicle sensors. The diagram shows the front at the top. Cars have FL, FR, RL and RR selectors. Motorcycles and scooters have Front and Rear. Link at least one wheel or vehicle sensor to enable a vehicle. The button reads **Vehicles** if any of the visible vehicles has no wheel pressure sensors. Tap a reading for details. Unmapped wheels stay blank, unavailable readings show a dash and zero stays zero. Readings keep their units. The display rounds pressure to one decimal place for cars and up to two for motorcycles.
 - **Individual vehicle view** opens when you select a name or diagram under **Tyres** or tap a mapped vehicle in the floor overview. Drag to rotate the model in 3D. Dashed lines indicate wheels on the far side. Use the arrows to change vehicles, the tyre button to return to the list and the back arrow to return to the house. The view shows the parked model even when the vehicle is away.
 
-- **Vehicle details** accepts read-only sensors. Battery and estimated range appear only on the selected car. For a motorcycle, the engine, handlebar and temperature readings follow the model as it rotates. Add front or rear tyre temperature and TPMS sensor battery percentages independently. Use the individual view for these readings. No entity IDs are inferred from vehicle names.
+- **Vehicle details** accepts read-only sensors. Battery and estimated range appear only on the selected car. For a motorcycle, the engine, handlebar and temperature readings follow the model as it rotates. Add two child nodes named after the vehicle with the suffixes `_EngineL` and `_EngineR` at the centers of the left and right engine covers for a precise pointer. The Lite vehicle exporter stores the projected point in `inspection.engine`. Older models use the space between the wheels. Add front or rear tyre temperature and TPMS sensor battery percentages independently. Use the individual view for these readings. No entity IDs are inferred from vehicle names.
 - **Distance and speed** use km and km/h. The card converts miles, mph and m/s when Home Assistant reports those units. Supply percent sensors for battery and throttle, volts for the engine battery and rpm for engine speed. Temperatures retain °C or °F. The fuel rate uses the original sensor unit. Missing and unavailable detail readings stay hidden. Zero remains visible.
 
 For YAML, merge the relevant card fields, replacing example IDs. Each vehicle key is its case-sensitive GLB node name from `vehicles` or `vehicle.node`. Each room accepts one circuit ID, an additional `light.*` control or a list of those values.
@@ -267,6 +287,28 @@ Optional fields for hand-authored models and post-export scripts follow the same
 - For LED dots on the tower and purifier, add `"indicators": {"tower": [[0, 1, 0, 0.01]]}` inside `air_devices`. Each entry is local X, Y, Z and radius in model units.
 - A floor’s `"ambient_clips": ["FishLoop"]` repeats named GLB clips in 3D without an entity. Explicit animation bindings take precedence over background motion. For a powered ceiling fan, bind the rotor clip to its entity in **Animations** and choose a loop. Lite uses fixed images.
 
+### Standalone purifier, soundbar and adjustable desk
+
+In **Devices**, choose the floor and room. These fields appear when the room in `house.json` includes the matching geometry. Merge the keys you use into the existing room mapping.
+
+```yaml
+devices:
+  study:
+    purifier: fan.study_filter
+    soundbar: media_player.study_audio
+    desk_up: button.study_step_up
+    desk_down: button.study_step_down
+    desk_sit: button.study_sitting_preset
+    desk_stand: button.study_standing_preset
+    desk_height: sensor.study_height
+```
+
+- A purifier can work on its own. Set `"air_devices": {"purifier": "AirFilter"}` with the GLB node name and add `fixtures.purifier` for the control location. Tap to toggle a fan or switch.
+- Set `fixtures.soundbar` under the TV. Tap its control to open the soundbar’s Home Assistant media controls. It has its own `media_player` entity, independent of the TV.
+- Set `fixtures.desk` at the desk. Each direction or preset uses a distinct `button` or `input_button`. One tap sends one press. Use step buttons for Up and Down. A helper needs an automation to move the desk. Leave unsupported actions blank.
+- With no desk mappings the panel simulates movement locally. Once mapped, only configured commands are offered. An optional height sensor accepts mm, cm, m or in. Height alone gives a read-only panel. The live display follows measurements even if commands come from another controller.
+- For movement in 3D, group the desktop and moving parts in one GLB node and add `"desk_lift": {"node": "DeskLift", "seated_cm": 70, "standing_cm": 110, "units_per_meter": 1}` to the room. Export the node in its seated position with parent Y pointing up. Match these example values to the model. Travel is clamped visually. Lite keeps the controls and readout with a fixed image.
+
 ## Edit animations visually
 
 1. In dashboard edit mode, open the Zen Baan card editor. On **Home**, enter a house folder such as `home`. Choose **Animations** and a floor.
@@ -317,7 +359,7 @@ See the [two-entity example](../examples/animations.yaml). Omit `animations` to 
 | `controls` | Empty | Room entities, tap actions, optional names and room IDs |
 | `accent` | `"#276356"` | Six-digit hex, quoted in YAML |
 | `animations` | House defaults | Complete per-card list of clip mappings |
-| `entities` | Empty | Circuit IDs and optional `gate`, `gate_switch`, `vehicle` and `sun` mapped to HA entity IDs |
+| `entities` | Empty | Circuit IDs and optional `gate`, `gate_switch`, `gate_lock`, `vehicle` and `sun` mapped to HA entity IDs |
 | `gate_open_seconds` | Clip speed | Full travel from closed to open, 0.5 to 120 seconds |
 | `gate_close_seconds` | Opening time if set, otherwise return clip speed | Full travel from open to closed, 0.5 to 120 seconds |
 | `gate_smoothing` | true | Smooth percentage updates in 3D |
@@ -331,6 +373,7 @@ See the [two-entity example](../examples/animations.yaml). Omit `animations` to 
 | `tyres` | Empty | Per-vehicle pressure sensors, with `fl`, `fr`, `rl`, `rr` for cars or `front`, `rear` for bikes |
 | `vehicle_sensors` | Empty | Optional read-only vehicle details keyed by the same node as the tyre mappings |
 | `vehicle_names` | Empty | Custom vehicle labels by node name, up to 64 characters |
+| `on_means_closed` | false | Reverse a binary gate contact. With custom animations set this on the gate rule |
 | `invert_position` | false | 100% means closed on a numeric gate sensor. With custom animations set this on the gate rule |
 
 The display menu changes the current view. Save defaults in the card editor. Changing the house in the editor clears its entity bindings.
@@ -365,7 +408,7 @@ Start with [examples/house.json](../examples/house.json). Supply your own files.
 }
 ```
 
-- Order floors bottom to top. Use unique IDs for floors and unique zone IDs across the whole house. Reserve `sun`, `sky`, `vehicle`, `gate` and `gate_switch`. Keep files directly inside the house folder. Filenames use letters, digits, underscores and hyphens with a single lowercase extension.
+- Order floors bottom to top. Use unique IDs for floors and unique zone IDs across the whole house. Reserve `sun`, `sky`, `vehicle`, `gate`, `gate_switch` and `gate_lock`. Keep files directly inside the house folder. Filenames use letters, digits, underscores and hyphens with a single lowercase extension.
 - Use `model` for an ordinary self-contained Y-up GLB with embedded textures. No external URLs or extra compression decoders are loaded. Align X and Z origins. `elevation` adds world Y after `scale`. `camera.target` takes world XYZ, `camera.span` takes width and height in world units. Optional azimuth and elevation angles use degrees. List duplicate node names in `hide_below` to hide them when that floor becomes the background.
 - Standard GLBs use their existing materials. A zone's `at` position sets a point light in scaled world units relative to the floor elevation. Optional `radius`, `intensity` and `color` control its appearance. Some models use a specialized `bake` profile with vertex sunlight, irradiance maps, material finishes, light positions and bounds. Ordinary imports work without that optional data and have different lighting.
 - For animation, export uniquely named glTF clips with standard time bounds. The editor discovers these directly. Optionally set house defaults in `gate.clip` and `vehicle.clip`. The first pose represents closed or parked. The last represents open or away. Use non-overlapping tracks. The `seconds` field sets playback duration for house defaults. Explicit card mappings use each clip’s duration and the selected speed unless a gate travel time overrides them.

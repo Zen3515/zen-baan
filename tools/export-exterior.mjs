@@ -43,9 +43,26 @@ try {
       (c, [w, h]) => Object.assign(c.stage.style, { width: w + 'px', height: h + 'px' }),
       [width, height],
     );
+    // A resize clears WebGL's drawing buffer. The old canvas can already be
+    // wider than the requested frame. Let ResizeObserver run and the scene
+    // draw at the new size before sampling the first daylight image.
     await page.waitForFunction(
-      (w) => document.querySelector('zen-baan-card').stage.querySelector('canvas').width >= w,
-      width,
+      ([w, h]) => {
+        const canvas = document.querySelector('zen-baan-card').stage.querySelector('canvas');
+        return (
+          canvas.width >= w &&
+          canvas.height >= h &&
+          Math.abs(canvas.width / canvas.height - w / h) < 0.003
+        );
+      },
+      [width, height],
+    );
+    await card.evaluate(
+      (c) =>
+        new Promise((resolve) => {
+          c.view.reset();
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
     );
     const draw = async (sky, panels = false, away = false, open = false, light = '') => {
       const variant = sky + (away ? '-away' : '') + (open ? '-open' : '');
@@ -71,6 +88,11 @@ try {
             requestAnimationFrame(() => requestAnimationFrame(resolve)),
           );
           ctx.drawImage(canvas, 0, 0, pad.width, pad.height);
+          if (!light && !panels && !away && !open) {
+            const pixels = ctx.getImageData(0, 0, pad.width, pad.height).data;
+            if (!pixels.some((value, i) => i % 4 === 3 && value))
+              throw Error('Empty exterior frame at ' + sky);
+          }
           if (sky === 'night' && !panels && !away && !open) {
             const image = ctx.getImageData(0, 0, pad.width, pad.height),
               a = image.data;

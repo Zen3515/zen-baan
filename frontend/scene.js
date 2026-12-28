@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { floorLights } from './model.js';
+import { deskMotion } from './desk.js';
 import { airMotion } from './air-motion.js';
 import { vehicleModels, inspectionView } from './vehicle-view.js';
 import { createPlayer } from './player.js';
@@ -121,6 +122,7 @@ async function layer(floor, asset, sky) {
         },
       };
     }
+    const lift = deskMotion(floor, root);
     const swing = airMotion(floor, root);
     const surfaces = [];
     for (const r of floor.rooms || [])
@@ -180,11 +182,14 @@ async function layer(floor, asset, sky) {
       }
     // The display on each machine faces down the aisle, toward -X.
     for (const r of floor.rooms || [])
-      for (const kind of ['washer', 'dishwasher']) {
+      for (const kind of ['washer', 'dishwasher', 'soundbar']) {
         const p = r.fixtures?.[kind];
         if (!p) continue;
         const led = new T.Mesh(
-          new T.PlaneGeometry(kind === 'washer' ? 0.142 : 0.079, 0.016),
+          new T.PlaneGeometry(
+            kind === 'washer' ? 0.142 : kind === 'soundbar' ? 0.034 : 0.079,
+            kind === 'soundbar' ? 0.008 : 0.016,
+          ),
           new T.MeshBasicMaterial({ color: 0x57ecde, side: T.DoubleSide, toneMapped: false }),
         );
         led.position.fromArray(p);
@@ -294,6 +299,7 @@ async function layer(floor, asset, sky) {
           );
         moving =
           swing(state, dt, foreground && !exterior?.active && !preview && !reduced) || moving;
+        moving = lift(state, dt, direct || reduced || !foreground) || moving;
         const vehicle = vehicleBinding ? state[vehicleBinding.key] : state.vehicle;
         if (road) road.visible = animatedRoad ? road.scale.z > 0.001 : vehicle > 0.001;
         for (const [mesh, key] of surfaces) mesh.visible = !exterior?.active && !!state[key];
@@ -539,13 +545,15 @@ export async function scene(
       if (key.startsWith(':device:') || key === ':panels') animated[key] = v;
       if (key === 'sky' || key.startsWith(':')) continue;
       if (key === 'vehicle' || key === 'gate' || key.startsWith('@')) animated[key] = v;
-      else animated[key] = ease(animated[key] || 0, v || 0);
+      else animated[key] = ease(animated[key] || 0, target[':rgb:' + key] === null ? 0 : v || 0);
     }
     let rainbow = false;
     for (const z of lamps) {
       const key = ':rgb:' + z.id;
       const rgb = target[key];
-      if (rgb === -1 && target[z.id] > 0 && !reduced) {
+      // Fade out with the last rendered hue, including the last rainbow frame.
+      if (!target[z.id] || rgb === null) continue;
+      if (rgb === -1 && !reduced) {
         rainbow = true;
         animated[key] = spectrum.setHSL((now % 9000) / 9000, 1, 0.62, T.SRGBColorSpace).getHex();
       } else animated[key] = rgb === -1 ? undefined : rgb;

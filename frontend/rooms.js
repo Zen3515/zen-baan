@@ -1,4 +1,5 @@
-import { airNames } from './air-devices.js';
+import { deskEntity, deskStatus, DeskPanel } from './desk.js';
+import { airNames, hasAir } from './air-devices.js';
 import { floorLights, actionsFor, clamp, stoveLocations } from './model.js';
 import { Fleet, hold, moreInfo, powerState } from './devices.js';
 import { control, icon } from './ui.js';
@@ -146,9 +147,12 @@ export class Rooms {
       const devices = cfg.devices[room.id];
       if (room.air_devices)
         for (const [air, name] of Object.entries(airNames)) {
+          if (!hasAir(room, air)) continue;
           const entity = devices?.[air] || (air === 'tower_swing' ? devices?.tower_fan : null);
           items.push({ air, name, symbol: air, entity, roomId: room.id });
         }
+      if (room.fixtures?.desk)
+        items.push({ desk: room, symbol: 'desk', name: 'Desk', entity: deskEntity(devices) });
       if (room.water_pump === true) {
         items.push({
           pump: room.id,
@@ -158,9 +162,10 @@ export class Rooms {
           location: (floor.short_name || floor.name) + ' · ' + (room.name || room.id),
         });
       }
-      for (const kind of ['stove', 'tv', 'washer', 'dishwasher']) {
-        const entity = devices?.[kind] || (kind === 'tv' && devices?.media_player);
-        if (!entity && !(kind === 'tv' && room.fixtures?.tv)) continue;
+      for (const kind of ['stove', 'tv', 'soundbar', 'washer', 'dishwasher']) {
+        const entity = devices?.[kind] || (kind === 'tv' ? devices?.media_player : undefined);
+        if (kind === 'soundbar' && !room.fixtures?.soundbar) continue;
+        if (!entity && !(['tv', 'soundbar'].includes(kind) && room.fixtures?.[kind])) continue;
         if ((kind === 'washer' || kind === 'dishwasher') && !room.fixtures?.[kind]) continue;
         const symbol = kind === 'stove' && room.hob_layout === 'induction_3' ? 'induction' : kind;
         if (kind === 'stove') {
@@ -183,7 +188,7 @@ export class Rooms {
           kind,
           roomId: room.id,
           entity,
-          name: deviceTitle(kind, room),
+          name: kind === 'soundbar' ? 'Soundbar' : deviceTitle(kind, room),
           symbol,
           details: kind === 'tv' ? devices?.media_player || entity : entity,
         });
@@ -200,7 +205,7 @@ export class Rooms {
         const label = item.name || state?.attributes?.friendly_name || entity;
         let pin, surface;
         if (item.kind) {
-          if (entity) {
+          if (entity && item.kind !== 'soundbar') {
             pin = control(item.symbol, label, () =>
               card.appliances.has(item.kind, entity, room.id)
                 ? this.act(item)
@@ -232,7 +237,11 @@ export class Rooms {
           });
         }
         const device = this.device(item, label);
-        const key = item.air === 'tower_swing' ? 'tower_fan' : item.air || item.kind;
+        const key = item.desk
+          ? 'desk'
+          : item.air === 'tower_swing'
+            ? 'tower_fan'
+            : item.air || item.kind;
         if (key && !fixtures.has(key)) {
           const part = key === 'tower_fan' ? 'tower' : 'purifier';
           const point =
@@ -320,6 +329,11 @@ export class Rooms {
     );
     btn.className = 'device';
     if ((item.pump || item.air) && entity) hold(btn, () => this.info(entity));
+    if (item.desk) {
+      btn.dataset.desk = item.desk.id;
+      btn.setAttribute('aria-haspopup', 'dialog');
+      if (!entity) btn.dataset.preview = 'true';
+    }
     if (key) btn.dataset.circuit = key;
     if (key && !entity) {
       btn.dataset.preview = 'true';
@@ -387,6 +401,7 @@ export class Rooms {
     ui.removeEventListener('pointerdown', this.pressOrigin, true);
     ui.removeEventListener('click', this.guardClick, true);
     ui.removeEventListener('pointerdown', this.dismiss);
+    this.desk?.dialog.close();
     this.cameras.dispose();
     this.card.el('.stove-status').replaceChildren();
     this.fleet.dispose();
@@ -400,6 +415,7 @@ export class Rooms {
     if (!this.selector) return;
     this.climate(null);
     this.fleet.close();
+    this.desk?.dialog.close();
     this.current = room;
     this.cameras.focus(room);
     this.selector.value = room?.id || '';
@@ -435,7 +451,7 @@ export class Rooms {
       // zoom so the room remains recognizable, even with many entities.
       const available = Math.min(stage.clientWidth, stage.clientHeight / 0.8);
       const fit = (available * roomWidth(view.project, room).units) / (count * 64 + 24);
-      if (room.air_devices && view.fixture)
+      if (room.air_devices?.tower && view.fixture)
         view.focus([point[0], floor.elevation + 0.77, point[2]], 6.45, [0.91, 1.49, -0.46]);
       else view.focus(point, count > 1 && fit ? clamp(fit, span * 0.48, span) : span);
     } else view.focus(null);
@@ -640,11 +656,22 @@ export class Rooms {
       if (b.width && b.height)
         boxes.push([b.x - rect.x + b.width / 2, b.y - rect.y + b.height / 2, b.width, b.height]);
     }
+    // Preserve a clear view of the objects in a busy work area. If the
+    // viewport is tight, prefer keeping the controls reachable.
+    const keepClear =
+      this.current?.fixtures?.desk || this.current?.fixtures?.soundbar
+        ? Array.from(fixtures.values(), ({ point }) => {
+            const [x, y] = view.project([point[0], point[1] + floor.elevation, point[2]]);
+            return [x, y, 42, 40];
+          })
+        : [];
     for (const { anchor, point, count } of fixtures.values()) {
       if (!count) continue;
       const [x, y] = view.project([point[0], point[1] + floor.elevation, point[2]]);
       const step = w < 380 ? 66 : 72;
-      const box = fixtureBox(x, y, step * count, w, h, boxes);
+      const box =
+        (keepClear.length && fixtureBox(x, y, step * count, w, h, boxes.concat(keepClear))) ||
+        fixtureBox(x, y, step * count, w, h, boxes);
       anchor.hidden = !box;
       if (!box) continue;
       boxes.push(box);
@@ -658,6 +685,7 @@ export class Rooms {
     }
   }
   sync() {
+    if (this.desk?.dialog.open) this.desk.paint();
     const { state, ha, buttons } = this.card;
     this.fleet.sync();
     for (const { entity, room, badge } of this.stoves) {
@@ -694,6 +722,20 @@ export class Rooms {
           docked,
           footer,
         } = n;
+        if (n.item.desk) {
+          const { reading, local } = deskStatus(this.card, n.item.desk);
+          const title = ['Desk', reading, local ? 'Preview only' : 'Adjust height']
+            .filter(Boolean)
+            .join(' · ');
+          for (const b of [btn, docked?.btn, footer]) {
+            if (!b) continue;
+            b.title = title;
+            b.setAttribute('aria-label', title);
+            if (b === footer) b.lastChild.textContent = 'Desk' + (reading ? ' · ' + reading : '');
+            else b.querySelector('.reading').textContent = reading;
+          }
+          continue;
+        }
         if (n.item.air) {
           this.card.air.paint(n);
           continue;
@@ -704,23 +746,39 @@ export class Rooms {
         }
         const s = ha.states[entity];
         if (n.item.kind) {
-          const status = entity ? powerState(s) : !!state[':device:' + n.item.roomId + ':tv'];
+          const status = entity
+            ? powerState(s)
+            : !!state[':device:' + n.item.roomId + ':' + n.item.kind];
           if (n.surface) n.surface.hidden = !status;
           const text = status == null ? 'Unknown' : status ? 'On' : 'Off';
           const machine = ['washer', 'dishwasher'].includes(n.item.kind);
           const detail = machine
             ? applianceState(ha.states, this.card.cfg.devices[n.item.roomId], n.item.kind)
             : null;
-          const title = label + ' · ' + (detail?.summary || text);
+          const volume = s?.attributes?.volume_level;
+          const audio =
+            n.item.kind === 'soundbar' &&
+            status &&
+            (s?.attributes?.is_volume_muted
+              ? 'Muted'
+              : Number.isFinite(volume)
+                ? Math.round(volume * 100) + '%'
+                : '');
+          const title = label + ' · ' + (audio || detail?.summary || text);
+          if (n.item.kind === 'soundbar') {
+            value.textContent = audio || text;
+            if (docked) docked.value.textContent = value.textContent;
+          }
           // The dock has space for cycle details. Keep the map label short.
           const short = {
+            soundbar: 'Soundbar',
             washer: 'Washer',
             dishwasher: 'Dishwasher',
             induction: 'Hob',
             stove: 'Stove',
           };
           n.caption.textContent = (n.fixture && short[n.item.symbol]) || title;
-          if (docked) docked.caption.textContent = title;
+          if (docked) docked.caption.textContent = n.item.kind === 'soundbar' ? 'Soundbar' : title;
           for (const b of [btn, docked?.btn, footer, n.pin])
             if (b) {
               b.dataset.power = status == null ? 'unknown' : status ? 'on' : 'off';
@@ -740,16 +798,20 @@ export class Rooms {
             ? this.card.commands.level(entity) > 0
             : s?.state === 'on' ||
               (entity?.startsWith('climate.') && s?.state !== 'off' && !disabled);
-        if (key && state[':rgb:' + key] != null) {
+        if (key && ':rgb:' + key in state) {
           const rgb = state[':rgb:' + key];
           for (const b of [btn, docked?.btn, buttons.get(key)]) {
             if (!b) continue;
             b.classList.toggle('rainbow', on && rgb === -1);
+            b.classList.toggle('rgb-lamp', on && rgb != null);
+            if (rgb == null) {
+              b.style.removeProperty('--lamp');
+              continue;
+            }
             b.style.setProperty(
               '--lamp',
               rgb === -1 ? '#f599c3' : '#' + rgb.toString(16).padStart(6, '0'),
             );
-            b.classList.toggle('rgb-lamp', on);
           }
         }
         const a = s?.attributes || {};
@@ -808,13 +870,20 @@ export class Rooms {
   info(id) {
     moreInfo(this.card, id);
   }
-  act({ entity, key, action, kind, pump, air, roomId }) {
+  act({ entity, key, action, kind, pump, air, roomId, desk }) {
+    if (desk) {
+      if (!this.desk?.dialog.open) this.desk = new DeskPanel(this.card, desk);
+      return;
+    }
     if (air) return this.card.air.toggle(roomId, air);
     if (pump) return this.card.pumps.toggle(pump);
-    if (kind === 'tv' && !entity) {
-      const id = ':device:' + roomId + ':tv';
+    if ((kind === 'tv' || kind === 'soundbar') && !entity) {
+      const id = ':device:' + roomId + ':' + kind;
       this.card.local[id] = !this.card.local[id];
-      this.card.notice('TV preview only. Link it in Devices.', 1800);
+      this.card.notice(
+        (kind === 'tv' ? 'TV' : 'Soundbar') + ' preview only. Link it in Devices.',
+        1800,
+      );
       return this.card.sync();
     }
     if (kind && this.card.appliances.has(kind, entity, roomId))

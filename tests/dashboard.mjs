@@ -311,14 +311,14 @@ try {
     await editor.locator('#room-light [value=living_spots]').uncheck();
     assert.equal(await page.evaluate(() => savedConfig.room_lights?.living), undefined);
     await editor.locator('#room-light [value=living_spots]').check();
-    const choose = async (selector, id) => {
+    const choose = async (selector, id, index = 0) => {
       const form = editor.locator(selector);
       const pickers = form.locator('ha-entity-picker');
       if (id === 'camera.zen_b') {
         await form.getByText('Add entity', { exact: true }).click();
         await pickers.nth(1).waitFor();
         if (!(await form.getByRole('textbox').count())) await pickers.nth(1).click();
-      } else await pickers.first().click();
+      } else await pickers.nth(index).click();
       await form.getByRole('textbox').first().fill(id);
       await form
         .getByRole('option', {
@@ -342,6 +342,44 @@ try {
     if (process.env.ZEN_BAAN_SCREEN) {
       await editor.evaluate((e) => (e.scrollTop = 0));
       await editor.screenshot({ path: process.env.ZEN_BAAN_SCREEN + '.cameras.png' });
+    }
+    const workRoom = await editor.evaluate(
+      (e) =>
+        e.home.floors
+          .flatMap((f) => f.rooms)
+          .find(
+            (r) =>
+              r.air_devices?.purifier &&
+              !r.air_devices.tower &&
+              r.fixtures?.desk &&
+              r.fixtures?.soundbar,
+          )?.id,
+    );
+    if (workRoom) {
+      await editor.locator('#device-room').selectOption(workRoom);
+      const schema = await editor
+        .locator('#appliances')
+        .evaluate((f) => f.schema.map((v) => v.name));
+      assert.ok(!schema.includes('tower_fan') && !schema.includes('tower_swing'));
+      for (const [key, id] of [
+        ['purifier', 'fan.demo_filter'],
+        ['soundbar', 'media_player.demo_audio'],
+        ['desk_stand', 'button.demo_stand'],
+        ['desk_height', 'sensor.demo_height'],
+      ]) {
+        assert.ok(schema.includes(key));
+        await choose('#appliances', id, schema.indexOf(key));
+        await page.waitForFunction(
+          ([room, key, id]) => window.savedConfig.devices?.[room]?.[key] === id,
+          [workRoom, key, id],
+        );
+      }
+      assert.equal(
+        await page.evaluate((room) => savedConfig.devices[room].purifier, workRoom),
+        'fan.demo_filter',
+      );
+      if (process.env.ZEN_BAAN_SCREEN)
+        await editor.screenshot({ path: process.env.ZEN_BAAN_SCREEN + '.work.png' });
     }
     await editor.locator('#device-room').selectOption('kitchen');
     await stoveField.waitFor({ state: 'visible' });
@@ -432,7 +470,7 @@ try {
   // Use entities and a delayed relay in the disposable instance only.
   await editor.evaluate((e) => e.animations.setEntity('binary_sensor.demo_gate'));
   await editor.locator('#mode').selectOption('binary');
-  const relay = editor.locator('#gate-command ha-form');
+  const relay = editor.locator('#gate-relay');
   await relay.locator('ha-entity-picker').click();
   await relay.getByRole('textbox').fill('switch.demo_relay');
   await relay.getByRole('option', { name: /demo relay|switch\.demo_relay/i }).click();
@@ -528,6 +566,40 @@ try {
   );
   if (fleetSize >= 5)
     assert.equal(await page.evaluate(() => savedConfig.tyres.SUV.fl), 'sensor.demo_tyre');
+  // Switch to a separate contact and an unlock-only action in the disposable HA.
+  await relay.evaluate((el) =>
+    el.dispatchEvent(new CustomEvent('value-changed', { detail: { value: {} } })),
+  );
+  await editor.evaluate((e) => e.animations.setEntity('binary_sensor.demo_closed'));
+  await editor.locator('#gate-contact-invert').check();
+  const unlock = editor.locator('#gate-unlock');
+  await unlock.locator('ha-entity-picker').click();
+  await unlock.getByRole('textbox').fill('lock.demo_door');
+  await unlock.getByRole('option', { name: /demo door|lock\.demo_door/i }).click();
+  await relay.waitFor({ state: 'hidden' });
+  await editor.locator('#save').click();
+  await page.waitForFunction(() => window.zenTest.view && window.zenTest.state.gate === 0);
+  const door = await page.evaluate(() => savedConfig.animations.find((r) => r.id === 'gate'));
+  assert.equal(door.gate_switch, undefined);
+  assert.equal(door.gate_lock, 'lock.demo_door');
+  assert.equal(door.on_means_closed, true);
+  assert.equal(door.invert_position, undefined);
+  assert.equal(await gate.textContent(), 'Closed · Unlock');
+  await gate.evaluate((el) => el.click());
+  assert.equal(await confirmGate.textContent(), 'Unlock door');
+  await page.locator('zen-baan-card .gate-cancel').click();
+  await gate.evaluate((el) => el.click());
+  const waiting = await gate.evaluate((el) => {
+    window.zenTest.el('.gate-confirm').click();
+    el.click();
+    return [el.disabled, window.zenTest.state.gate, el.textContent];
+  });
+  assert.deepEqual(waiting, [true, 0, 'Closed · Waiting…']);
+  await page.waitForFunction(() => window.zenTest.state.gate === 1);
+  assert.equal(await gate.textContent(), 'Open');
+  assert.equal(await gate.isDisabled(), true);
+  await gate.evaluate((el) => el.click());
+  assert.equal(await confirmGate.isVisible(), false);
   // A non-admin can see their own choice with no request to list other users.
   await editor.getByRole('button', { name: 'Home', exact: true }).click();
   await editor.evaluate((e) => {

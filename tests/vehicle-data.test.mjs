@@ -84,3 +84,29 @@ test('motorcycle equipment keeps low readings, tyre data and neutral distinct', 
   assert.equal(reading('rear_battery', 101, '%'), '');
   assert.equal(reading('rear_temp', 40, '°C'), '40 °C');
 });
+
+test('fixed motorcycle portraits accept an optional projected engine point', () => {
+  const portrait = (point) => {
+    const inspection = { image: 'bike.webp', wheels: { rear: [0.2, 0.6], front: [0.8, 0.6] } };
+    if (point !== undefined) inspection.engine = point;
+    return {
+      name: 'Home',
+      floors: [
+        {
+          id: 'entry',
+          name: 'Entry',
+          model: 'entry.glb',
+          scale: 1,
+          elevation: 0,
+          zones: [],
+          rooms: [],
+          vehicles: [{ node: 'bike', wheels: 2, inspection }],
+        },
+      ],
+    };
+  };
+  assert.doesNotThrow(() => manifest(portrait()));
+  assert.doesNotThrow(() => manifest(portrait([0.5, 0.61])));
+  for (const bad of [null, [0, 2], [0.3], [0.5, '0.2'], [0.1, NaN]])
+    assert.throws(() => manifest(portrait(bad)));
+});

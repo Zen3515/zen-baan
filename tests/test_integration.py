@@ -208,11 +208,19 @@ async def test_real_setup(tmp_path, unused_tcp_port):
                 hass.states.async_set("binary_sensor.demo_gate", "off")
                 hass.states.async_set("binary_sensor.demo_car", "on")
                 hass.states.async_set("switch.demo_relay", "off")
+                hass.states.async_set("binary_sensor.demo_closed", "on")
+                hass.states.async_set("lock.demo_door", "locked")
                 hass.states.async_set("sensor.demo_position", "68")
                 hass.states.async_set(
                     "sensor.demo_tyre", "32", {"unit_of_measurement": "psi"}
                 )
                 hass.states.async_set("binary_sensor.demo_stove", "on")
+                hass.states.async_set("fan.demo_filter", "off")
+                hass.states.async_set("media_player.demo_audio", "idle")
+                hass.states.async_set("button.demo_stand", "unknown")
+                hass.states.async_set(
+                    "sensor.demo_height", "83", {"unit_of_measurement": "cm"}
+                )
                 frame = await asyncio.to_thread(
                     Path("custom_components/zen_baan/brand/icon.png").read_bytes
                 )
@@ -238,6 +246,16 @@ async def test_real_setup(tmp_path, unused_tcp_port):
                     if len(pulses) == 2:
                         hass.states.async_set("sensor.demo_position", "57")
 
+                door_calls = []
+
+                async def door(call):
+                    door_calls.append((call.service, call.data["entity_id"]))
+                    hass.states.async_set("lock.demo_door", "unlocked")
+                    await asyncio.sleep(0.5)
+                    hass.states.async_set("binary_sensor.demo_closed", "off")
+
+                for action in ("unlock", "lock", "open", "toggle"):
+                    hass.services.async_register("lock", action, door)
                 hass.services.async_register("switch", "toggle", pulse)
                 process = await asyncio.create_subprocess_exec(
                     "node", "tests/dashboard.mjs", stdin=asyncio.subprocess.PIPE
@@ -256,6 +274,7 @@ async def test_real_setup(tmp_path, unused_tcp_port):
                 )
                 assert process.returncode == 0
                 assert pulses == ["switch.demo_relay", "switch.demo_relay"]
+                assert door_calls == [("unlock", "lock.demo_door")]
                 assert hass.states.is_state("input_boolean.room", "on")
         response = await view.get(None, "test", "house.json")
         assert response.body == b'{"floors":[]}'

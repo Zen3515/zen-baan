@@ -2,7 +2,7 @@
 // Synthetic swing spans 78 degrees over 8 s. Home Assistant supplies on/off state.
 export function airMotion(floor, root) {
   const devices = (floor.rooms || [])
-    .filter((r) => r.air_devices)
+    .filter((r) => r.air_devices?.tower)
     .map((r) => {
       const fan = root.getObjectByName(r.air_devices.tower);
       return { fan, id: r.id, rest: fan?.rotation.y, phase: 0 };

@@ -5,6 +5,12 @@ const paths = {
   fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5M8 12l4-3 4 3v4H8Z',
   cctv: 'M3 5h12v14H3z M15 10l6-4v12l-6-4 M6 8h2',
   heat: 'M6 20c-4-6 4-7 0-14m6 13c-5-7 5-8 0-17m6 18c-4-6 4-7 0-14',
+  soundbar: 'M3 14h18v5H3z M6 16.5h.1m11.9 0h.1 M6 9v-2m4 3V4m4 6V3m4 6V6',
+  desk: 'M3 10h18v3H3zM6 13v8m12-8v8M9 6l3-3 3 3M9 17l3 3 3-3',
+  desk_up: 'M12 20V4m-7 7 7-7 7 7',
+  desk_down: 'M12 4v16m-7-7 7 7 7-7',
+  desk_sit: 'M6 4v11h10l3 5M8 15v5M9 9l2 3h6l3 5M11 5a1.5 1.5 0 1 0 0 .1',
+  desk_stand: 'M11 5a1.5 1.5 0 1 0 0 .1M11 9v5l-2 7m2-7 3 7M7 14l2-5h4l4 3h4m-2 0v9',
   tv: 'M3 5h18v13H3z M8 21h8 M12 18v3',
   appliances: 'M3 4h7v7H3z M14 4h7v7h-7z M3 15h7v6H3z M14 15h7v6h-7z',
   locate:

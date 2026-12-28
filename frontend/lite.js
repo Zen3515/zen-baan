@@ -60,6 +60,10 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
     const points = {};
     for (const [k, [x, y]] of Object.entries(info.wheels))
       points[k] = [w / 2 + (x - 0.5) * side, h / 2 + (y - 0.5) * side, k === 'fr' || k === 'rr'];
+    if (info.engine) {
+      const [x, y] = info.engine;
+      points.power = [w / 2 + (x - 0.5) * side, h / 2 + (y - 0.5) * side];
+    }
     position(points, w, h);
   }
   // Use the same orthographic convention as export-lite. Legacy posters can
@@ -282,7 +286,8 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
             : 'sepia(.18) brightness(.82)'
           : 'none';
       for (const layer of layers) {
-        const opacity = state[layer.id] ?? 0;
+        const color = state[':rgb:' + layer.id];
+        const opacity = layer.rgb && color === null ? 0 : (state[layer.id] ?? 0);
         if (opacity > 0 && !layer.loaded) {
           layer.loaded = true;
           load(layer.name).then(
@@ -297,10 +302,10 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
           );
         }
         if (layer.rgb) {
-          const rgb = state[':rgb:' + layer.id] ?? 0xff69c4;
-          layer.overlay.classList.toggle('rainbow', rgb === -1 && opacity > 0);
-          layer.overlay.style.backgroundColor =
-            rgb === -1 ? '#ff74b4' : '#' + rgb.toString(16).padStart(6, '0');
+          layer.overlay.classList.toggle('rainbow', color === -1 && opacity > 0);
+          if (opacity > 0 && color != null)
+            layer.overlay.style.backgroundColor =
+              color === -1 ? '#ff74b4' : '#' + color.toString(16).padStart(6, '0');
         }
         layer.overlay.style.opacity = opacity;
       }

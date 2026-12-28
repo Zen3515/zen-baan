@@ -201,3 +201,155 @@ test('a failed percentage relay still reports the failure and preserves the sens
   assert.equal(card.gate, null);
   assert.equal(commands.gateReady(position), false);
 });
+
+test('RGB power waits for confirmation and a reported hue instead of the preview tint', async () => {
+  const { commands, states, calls } = fixture();
+  const id = 'light.spots';
+  const zone = { rgb: true, color: '#ac75ff' };
+  const state = states[id];
+  await commands.changeLight(id, 1);
+  assert.equal(commands.level(id, true), 0);
+  assert.equal(lampColor(zone, state), null);
+  assert.ok(commands.lights.has(id));
+  await commands.changeLight(id, 1);
+  assert.equal(calls.length, 1);
+  state.state = 'on';
+  assert.equal(commands.level(id, true), 1);
+  assert.equal(commands.lights.size, 0);
+  assert.equal(lampColor(zone, state), null);
+  state.attributes.rgb_color = [10, 220, 0];
+  assert.equal(lampColor(zone, state), 0x0adc00);
+  state.attributes = { effect: 'Rainbow' };
+  assert.equal(lampColor(zone, state), -1);
+  state.attributes = { color_mode: 'white' };
+  assert.equal(lampColor(zone, state), 0xffffff);
+  assert.equal(lampColor(zone), 0xac75ff);
+});
+
+const door = normalize({
+  id: 'gate',
+  floor: 'ground',
+  clip: 'Entry',
+  entity: 'binary_sensor.door',
+  gate_lock: 'lock.front',
+});
+
+test('unlock accepts just one lock alongside a synchronized, read-only contact', () => {
+  const home = { floors: [{ id: 'ground', gate: { clip: door.clip } }] };
+  const entities = { gate: door.entity, gate_lock: door.gate_lock };
+  const [gate] = connect(home, config({ house: 'house', entities, on_means_closed: true }));
+  assert.equal(gate.gate_lock, door.gate_lock);
+  assert.equal(gate.gate_switch, undefined);
+  assert.equal(motionValue(gate, { state: 'on' }), 0);
+  assert.equal(motionValue(gate, { state: 'off' }), 1);
+  assert.throws(() =>
+    config({ house: 'house', entities: { ...entities, gate_lock: 'switch.bad' } }),
+  );
+  assert.throws(() => connect(home, { entities: { ...entities, gate_switch: 'switch.pulse' } }));
+  assert.throws(() => connect(home, { entities, animations: [rule] }));
+  assert.throws(() =>
+    connect(home, { entities: { gate_switch: 'switch.pulse' }, animations: [door] }),
+  );
+  for (const bad of [
+    { id: 'motion1' },
+    { sync: false },
+    { control: true },
+    { mode: 'match', on_state: 'closed' },
+    { entity: undefined },
+    { entity: 'sensor.door' },
+    { entity: 'cover.front' },
+    { entity: 'lock.front' },
+    { gate_lock: 'switch.lock' },
+    { gate_lock: ['lock.front'] },
+    { gate_lock: 'lock.front,lock.back' },
+    { gate_switch: 'switch.pulse' },
+    { gate_timeout: 1 },
+    { on_means_closed: 'false' },
+  ])
+    assert.throws(() => normalize({ ...door, ...bad }));
+});
+
+test('confirmed unlock waits for the contact, then manual closing sends nothing', async () => {
+  for (const inverted of [false, true]) {
+    const mapping = normalize({ ...door, on_means_closed: inverted });
+    const { commands, states, card, calls } = fixture(mapping);
+    const sensorState = states[door.entity];
+    sensorState.state = inverted ? 'on' : 'off';
+    const lock = (states[door.gate_lock] = sensor(door.gate_lock, 'locked'));
+    card.sync();
+    assert.equal(card.gate, 0);
+    await commands.commandGate(mapping);
+    await commands.commandGate(mapping);
+    assert.equal(card.gate, 0);
+    assert.equal(commands.gateReady(mapping), false);
+    lock.state = 'unlocked';
+    card.sync();
+    assert.equal(card.gate, 0);
+    sensorState.state = 'unavailable';
+    card.sync();
+    assert.equal(card.gate, null);
+    sensorState.state = inverted ? 'off' : 'on';
+    card.sync();
+    assert.equal(card.gate, 1);
+    assert.equal(commands.gate, null);
+    lock.state = 'locked';
+    await commands.commandGate(mapping);
+    assert.equal(commands.gateReady(mapping), false);
+    sensorState.state = inverted ? 'on' : 'off';
+    card.sync();
+    assert.equal(card.gate, 0);
+    assert.equal(commands.gateReady(mapping), true);
+    assert.deepEqual(calls, [['lock', 'unlock', { entity_id: 'lock.front' }]]);
+  }
+});
+test('missing, stale, open or ambiguous feedback cannot unlock a door', async () => {
+  const { commands, states, calls, card } = fixture(door);
+  await commands.commandGate(door);
+  for (const state of [
+    'unlocked',
+    'locking',
+    'unlocking',
+    'jammed',
+    'open',
+    'unknown',
+    'unavailable',
+  ]) {
+    states[door.gate_lock] = sensor(door.gate_lock, state);
+    await commands.commandGate(door);
+  }
+  states[door.gate_lock] = sensor(door.gate_lock, 'locked');
+  card.ha.connected = false;
+  await commands.commandGate(door);
+  card.ha.connected = true;
+  for (const state of ['on', 'open', 'unknown', 'unavailable', 'closed', '']) {
+    states[door.entity].state = state;
+    await commands.commandGate(door);
+  }
+  delete states[door.entity];
+  await commands.commandGate(door);
+  assert.deepEqual(calls, []);
+});
+test('a failed or unconfirmed unlock never retries, locks or simulates motion', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { commands, states, card, calls } = fixture(door);
+  states[door.gate_lock] = sensor(door.gate_lock, 'locked');
+  await commands.commandGate(door);
+  t.mock.timers.tick(15000);
+  assert.match(card.message, /unconfirmed/);
+  assert.equal(card.gate, 0);
+  assert.equal(commands.gate, null);
+  assert.equal(calls.length, 1);
+  card.ha.callService = async (...args) => {
+    calls.push(args);
+    throw Error('denied');
+  };
+  await commands.commandGate(door);
+  assert.match(card.message, /Unlock failed/);
+  assert.equal(commands.gate, null);
+  assert.equal(card.gate, 0);
+  states[door.entity].state = 'on';
+  card.sync();
+  assert.equal(card.gate, 1);
+  t.mock.timers.tick(60000);
+  assert.deepEqual(calls, Array(2).fill(['lock', 'unlock', { entity_id: door.gate_lock }]));
+});

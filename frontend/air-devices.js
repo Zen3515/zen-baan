@@ -1,5 +1,7 @@
 // Power and oscillation have different feedback, even when they share a fan entity.
 export const airNames = { tower_fan: 'Tower fan', tower_swing: 'Swing', purifier: 'Purifier' };
+export const hasAir = (room, kind) =>
+  !!room.air_devices?.[kind === 'purifier' ? 'purifier' : 'tower'];
 const slot = (room, kind) => room + '.' + kind;
 const binary = (s) => (s === 'on' ? true : s === 'off' ? false : null);
 
@@ -78,7 +80,7 @@ export class AirDevices {
     const c = this.card;
     if (
       !Object.hasOwn(airNames, kind) ||
-      !c.floor?.rooms.some((r) => r.id === room && r.air_devices)
+      !c.floor?.rooms.some((r) => r.id === room && hasAir(r, kind))
     )
       return;
     const { id, key, native, on, disabled, local } = this.read(room, kind);

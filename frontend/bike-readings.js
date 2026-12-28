@@ -67,11 +67,13 @@ export function bikeReadings(layer, wires, metrics, tags) {
       block.style.left = px + 'px';
       block.style.top = py + 'px';
       block.classList.toggle('lower', bottom);
-      const t = key === 'power' ? 0.29 : key === 'air' ? 0.68 : 0.64;
+      const t = key === 'power' ? 0.5 : key === 'air' ? 0.68 : 0.64;
       const [x, y] = points[key] ||
         parts?.[key] || [
           rear[0] + (front[0] - rear[0]) * t,
-          rear[1] + (front[1] - rear[1]) * t - span * (key === 'controls' ? 0.29 : 0.155),
+          rear[1] +
+            (front[1] - rear[1]) * t -
+            span * (key === 'controls' ? 0.29 : key === 'power' ? 0.025 : 0.155),
         ];
       wire.firstChild.setAttribute(
         'd',

@@ -19,6 +19,7 @@ export const positionGate = (rule) =>
   rule.mode === 'position' &&
   rule.sync &&
   /^(sensor|cover)\./.test(rule.entity || '');
+export const gateActuator = (rule) => rule.gate_lock || rule.gate_switch;
 export const motionKey = (id) => (['gate', 'vehicle'].includes(id) ? id : '@' + id);
 export const controlAllowed = (entity) =>
   /^(cover|light|switch|fan|input_boolean)\.[a-z0-9_]+$/.test(entity || '');
@@ -39,7 +40,8 @@ export function normalize(rule) {
     !r.clip.trim()
   )
     throw Error('Choose a floor and animation clip.');
-  if (r.entity && !/^[a-z_]+\.[a-z0-9_]+$/.test(r.entity)) throw Error('Invalid animation entity.');
+  if (r.entity && (typeof r.entity !== 'string' || !/^[a-z_]+\.[a-z0-9_]+$/.test(r.entity)))
+    throw Error('Invalid animation entity.');
   if (!Object.prototype.hasOwnProperty.call(triggers, r.mode) || !speeds.includes(r.speed))
     throw Error('Choose a valid trigger and speed.');
   if (r.mode === 'match' && !r.on_state?.trim())
@@ -65,6 +67,27 @@ export function normalize(rule) {
     if (r.gate_smoothing != null && typeof r.gate_smoothing !== 'boolean')
       throw Error('Use a checkbox for gate smoothing.');
   }
+  if (
+    r.on_means_closed != null &&
+    (r.id !== 'gate' ||
+      !r.entity?.startsWith('binary_sensor.') ||
+      !['binary', 'position'].includes(r.mode) ||
+      typeof r.on_means_closed !== 'boolean')
+  )
+    throw Error('Use On means closed only for a binary gate sensor.');
+  if (r.gate_lock != null) {
+    if (r.gate_switch != null) throw Error('Choose either a gate switch or an unlock-only lock.');
+    if (
+      r.id !== 'gate' ||
+      !r.sync ||
+      r.control ||
+      !r.entity?.startsWith('binary_sensor.') ||
+      typeof r.gate_lock !== 'string' ||
+      !/^lock\.[a-z0-9_]+$/.test(r.gate_lock) ||
+      !['binary', 'position'].includes(r.mode)
+    )
+      throw Error('Unlock only requires a synchronized binary gate sensor and one lock.');
+  }
   if (r.gate_switch != null) {
     if (
       r.id !== 'gate' ||
@@ -77,6 +100,8 @@ export function normalize(rule) {
       throw Error(
         'Choose a binary or percentage gate sensor and a separate switch with synchronization on.',
       );
+  }
+  if (gateActuator(r)) {
     if (
       !positionGate(r) &&
       (!Number.isFinite(gateTimeout(r)) || gateTimeout(r) < 3 || gateTimeout(r) > 180)
@@ -90,6 +115,13 @@ export function normalize(rule) {
 export function rulesFor(home, cfg) {
   if (cfg.animations !== undefined) {
     if (!Array.isArray(cfg.animations)) throw Error('Animations must be a list.');
+    if (
+      cfg.entities?.gate_lock ||
+      (cfg.entities?.gate_switch && cfg.animations.some((r) => r?.gate_lock))
+    )
+      throw Error(
+        'With custom animations, keep the door sensor and unlock-only lock together on the gate mapping.',
+      );
     const ids = new Set();
     return cfg.animations.map((raw) => {
       const rule = normalize(raw);
@@ -115,9 +147,13 @@ export function rulesFor(home, cfg) {
           ...(id === 'gate' && cfg.invert_position != null
             ? { invert_position: cfg.invert_position }
             : {}),
-          ...(id === 'gate' && cfg.entities?.gate_switch
+          ...(id === 'gate' && cfg.on_means_closed != null
+            ? { on_means_closed: cfg.on_means_closed }
+            : {}),
+          ...(id === 'gate' && gateActuator(cfg.entities || {})
             ? {
-                gate_switch: cfg.entities.gate_switch,
+                ...(cfg.entities.gate_switch ? { gate_switch: cfg.entities.gate_switch } : {}),
+                ...(cfg.entities.gate_lock ? { gate_lock: cfg.entities.gate_lock } : {}),
                 gate_timeout: gateTimeout(cfg),
                 mode: 'binary',
               }
@@ -149,9 +185,11 @@ export function connect(home, cfg) {
 export function motionValue(r, entity) {
   if (!entity || ['unknown', 'unavailable', ''].includes(entity.state)) return null;
   const state = entity.state;
-  if (r.id === 'gate' && (r.gate_switch || ['binary', 'position'].includes(r.mode))) {
-    if (r.entity?.startsWith('binary_sensor.'))
-      return state === 'on' ? 1 : state === 'off' ? 0 : null;
+  if (r.id === 'gate' && ['binary', 'position'].includes(r.mode)) {
+    if (r.entity?.startsWith('binary_sensor.')) {
+      if (state !== 'on' && state !== 'off') return null;
+      return Number(state === (r.on_means_closed ? 'off' : 'on'));
+    }
     if (r.entity?.startsWith('sensor.')) {
       const match = /^\s*(\d+(?:\.\d+)?)\s*%?\s*$/.exec(state);
       if (!match || Number(match[1]) > 100) return null;

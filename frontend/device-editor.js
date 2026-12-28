@@ -7,6 +7,7 @@ import {
   bikeWheels,
   stoveLocations,
 } from './model.js';
+import { deskKeys } from './desk.js';
 import { bikeSensors, carSensors } from './vehicle-data.js';
 import { vehicleName } from './devices.js';
 
@@ -43,6 +44,7 @@ export class DeviceEditor {
       <small>Choose the RGB light under Home. Active effects cycle through the rainbow. Select a separate mode entity only if the light has no effect attribute.</small>
     </div>
     <ha-form id="appliances"></ha-form>
+    <small id="desk-error" hidden role="alert">Choose a distinct button for each desk action.</small>
     <small id="air-error" hidden role="alert">Use different entities for fan power, swing and purifier. Check that they are not assigned elsewhere.</small>
     <small id="air-help" hidden>Swing follows the tower fan’s oscillation setting by default. If it has its own switch, select that switch too.</small>
     <small id="machine-help" hidden>Choose a switch to control power with confirmation, or a sensor for display only. Use a separate cycle phase and remaining minutes if available. Power does not start a program.</small>
@@ -158,6 +160,16 @@ export class DeviceEditor {
             if (!form.schema.some((f) => f.name === name)) fields[name] = value;
           }
         }
+        if (key === 'devices') {
+          const desk = Object.keys(deskKeys)
+            .map((k) => fields[k])
+            .filter(Boolean);
+          if (new Set(desk).size !== desk.length) {
+            this.update(this.raw);
+            this.el('#desk-error').hidden = false;
+            return;
+          }
+        }
         if (key === 'devices' && airConflict(this.raw, selector.value, fields)) {
           this.update(this.raw);
           this.el('#air-error').hidden = false;
@@ -211,7 +223,8 @@ export class DeviceEditor {
     this.el('#pump-error').hidden = true;
     this.pump.data = { water_pump: raw.devices?.[id]?.water_pump };
     const machines = ['washer', 'dishwasher'].filter((k) => room?.fixtures?.[k]);
-    this.el('#air-help').hidden = !room?.air_devices;
+    this.el('#desk-error').hidden = true;
+    this.el('#air-help').hidden = !room?.air_devices?.tower;
     this.el('#air-error').hidden = true;
     this.rgbZones = this.home.floors.flatMap((f) =>
       floorLights(f).filter((z) => z.room === id && z.rgb),
@@ -228,11 +241,28 @@ export class DeviceEditor {
       this.rgbZones.map((z, i) => [this.loop.schema[i].name, raw.light_modes?.[z.id]]),
     );
     appliances.schema = [
-      ...(room?.air_devices
+      ...(room?.air_devices?.tower
         ? [
             picker('tower_fan', 'Tower fan · power', ['fan', 'switch']),
             picker('tower_swing', 'Swing · separate switch (optional)', 'switch'),
-            picker('purifier', 'Air purifier · power', ['fan', 'switch']),
+          ]
+        : []),
+      ...(room?.air_devices?.purifier
+        ? [picker('purifier', 'Air purifier · power', ['fan', 'switch'])]
+        : []),
+      ...(room?.fixtures?.soundbar
+        ? [picker('soundbar', 'Soundbar · media controls', 'media_player')]
+        : []),
+      ...(room?.fixtures?.desk
+        ? [
+            ...Object.entries(deskKeys).map(([k, label]) =>
+              picker(
+                k,
+                'Desk · ' + label + (['desk_sit', 'desk_stand'].includes(k) ? ' preset' : ''),
+                ['button', 'input_button'],
+              ),
+            ),
+            picker('desk_height', 'Desk · height feedback (optional)', 'sensor'),
           ]
         : []),
       ...machines.flatMap((machine) => {

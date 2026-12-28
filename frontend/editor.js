@@ -72,11 +72,13 @@ class Editor extends HTMLElement {
       const entities = { ...this.raw.entities };
       delete entities.gate;
       delete entities.gate_switch;
+      delete entities.gate_lock;
       delete entities.vehicle;
       const next = { ...this.raw, entities, animations: rules };
       delete next.gate_timeout;
       for (const key of gateSettings) delete next[key];
       delete next.invert_position;
+      delete next.on_means_closed;
       this.send(next);
     });
     this.opening = new OpeningEditor((next) => this.send(next));
@@ -119,6 +121,7 @@ class Editor extends HTMLElement {
         delete next.gate_timeout;
         for (const key of gateSettings) delete next[key];
         delete next.invert_position;
+        delete next.on_means_closed;
         delete next.room_lights;
         delete next.devices;
         delete next.cameras;
