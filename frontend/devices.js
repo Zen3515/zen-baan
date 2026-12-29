@@ -47,6 +47,13 @@ export function moreInfo(card, id) {
   );
 }
 
+// Capabilities may be absent while a light is off. HA chooses which controls to offer.
+export function lightDetails(button, card, id) {
+  if (!id?.startsWith('light.')) return;
+  button.setAttribute('aria-keyshortcuts', 'Shift+Enter');
+  hold(button, () => moreInfo(card, id));
+}
+
 // A hold should never leak a click into the ordinary tap action or a new view.
 export function hold(btn, callback) {
   const tap = btn.onclick;

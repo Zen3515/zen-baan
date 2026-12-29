@@ -2,7 +2,7 @@ import { deskEntity, deskStatus } from './desk.js';
 import { AirDevices } from './air-devices.js';
 import { WaterPumps } from './water-pump.js';
 import { Commands, lampColor } from './commands.js';
-import { hold, moreInfo, powerState } from './devices.js';
+import { lightDetails, powerState } from './devices.js';
 import { AppliancePanel } from './appliances.js';
 import { Rooms } from './rooms.js';
 import {
@@ -679,8 +679,7 @@ class ZenBaan extends HTMLElement {
         b.dataset.preview = 'true';
         b.setAttribute('aria-label', name + ' · Unlinked light · Preview only');
       }
-      const id = this.cfg.entities[z.id];
-      if (z.rgb && id?.startsWith('light.')) hold(b, () => moreInfo(this, id));
+      lightDetails(b, this, this.cfg.entities[z.id]);
       b.dataset.zone = z.id;
       this.buttons.set(z.id, b);
       this.el(f.exterior ? '.exterior-tools' : 'footer').append(b);
@@ -920,7 +919,8 @@ class ZenBaan extends HTMLElement {
       b.title =
         b.getAttribute('aria-label') +
         ' · ' +
-        (next[key] == null ? 'Unavailable' : ids[key] || 'Preview');
+        (next[key] == null ? 'Unavailable' : ids[key] || 'Preview') +
+        (b.hasAttribute('aria-keyshortcuts') ? ' · Hold for details' : '');
       b.setAttribute('aria-pressed', next[key] > 0);
       if (next[key] > 0) count++;
       if (!ids[key]) preview = true;

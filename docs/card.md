@@ -160,9 +160,13 @@ gate_close_seconds: 15
 gate_smoothing: true
 ```
 
-## RGB fixtures
+## RGB and tunable white lights
 
-Use **Home** to map a single RGB `light.*` entity. The glow waits for Home Assistant to confirm power and report a color or effect. If the light reports white mode, the glow uses white. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color. Hold the light button to open Home Assistant’s own color and effect controls.
+Tap a linked light for power. Hold its button for half a second, or press **Shift+Enter** with the button focused, to open the Home Assistant light dialog without switching power. This works on individual light buttons in the floor controls, on the map and in the room dock. Home Assistant shows the brightness, white temperature, color and effects supported by that entity. A switch or an unlinked preview has no light dialog.
+
+For a tunable white fixture, enable **Follow RGB color** in Studio so 3D and Lite use a dynamic tint. A house profile can also mark the zone with `"color_temp": true` alongside `"rgb": true` to omit the rainbow setting for a white-only light. The card uses the reported Kelvin temperature or legacy mired value for the white tint. The tint is an approximation. Power and brightness follow the linked light.
+
+Use **Home** to map a single RGB `light.*` entity. The glow waits for Home Assistant to confirm power and report a color or effect. If the light reports white mode, the glow uses white. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color.
 
 ### Upgrade from 0.3.1
 

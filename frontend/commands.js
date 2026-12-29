@@ -124,6 +124,25 @@ export class Commands {
   }
 }
 
+// Approximate sRGB tints for lights which report a temperature without RGB.
+// Brightness is applied separately by the renderer. The white point is daylight.
+function whiteTint(kelvin) {
+  const stops = [
+    [1800, 255, 126, 0],
+    [2700, 255, 169, 87],
+    [4000, 255, 206, 157],
+    [5000, 255, 228, 206],
+    [6500, 255, 254, 250],
+    [9000, 210, 223, 255],
+  ];
+  const k = Math.max(1800, Math.min(9000, kelvin));
+  const i = stops.findIndex(([t], index) => index > 0 && t >= k);
+  const lo = stops[i - 1],
+    hi = stops[i];
+  const f = (k - lo[0]) / (hi[0] - lo[0]);
+  return [1, 2, 3].reduce((n, j) => n * 256 + Math.round(lo[j] + f * (hi[j] - lo[j])), 0);
+}
+
 // Return packed sRGB, -1 for a loop, or null while waiting for color. A dedicated
 // legacy mode entity is only a fallback for lights without effect data.
 export function lampColor(zone, state, loop) {
@@ -150,7 +169,15 @@ export function lampColor(zone, state, loop) {
     'steady',
     '0',
   ];
-  if ('effect' in a ? !steady.includes(effect) : loop) return -1;
+  if (!zone.color_temp && ('effect' in a ? !steady.includes(effect) : loop)) return -1;
+  const kelvin =
+    Number.isFinite(a.color_temp_kelvin) && a.color_temp_kelvin > 0
+      ? a.color_temp_kelvin
+      : Number.isFinite(a.color_temp) && a.color_temp > 0
+        ? 1e6 / a.color_temp
+        : null;
+  // Use the active mode when devices retain the last hue and white setting together.
+  if (kelvin && (zone.color_temp || a.color_mode === 'color_temp')) return whiteTint(kelvin);
   if (
     Array.isArray(a.rgb_color) &&
     a.rgb_color.length === 3 &&
@@ -166,9 +193,11 @@ export function lampColor(zone, state, loop) {
         return packed * 256 + Math.round(255 * channel);
       }, 0);
   }
+  if (!a.color_mode && kelvin) return whiteTint(kelvin);
   // The model tint is for preview. A light can report on before the RGB
   // or effect attributes arrive. A plain relay or white mode has no hue.
   if (state?.entity_id?.startsWith('light.')) {
+    if (zone.color_temp && (!a.color_mode || a.color_mode === 'color_temp')) return null;
     const white = ['white', 'color_temp', 'brightness', 'onoff'];
     const modes = a.supported_color_modes;
     if (

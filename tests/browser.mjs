@@ -224,6 +224,38 @@ async function check(noGL) {
       await hidePreviews.check();
       assert.equal(await map.locator('.device:visible').count(), 0);
       await page.keyboard.press('Escape');
+      // Hold must open the selected entity even when the model has no RGB flag.
+      await card.evaluate((c) => {
+        window.openedLights = [];
+        c.addEventListener('hass-more-info', (e) => window.openedLights.push(e.detail.entityId));
+        for (const [entity_id, mode] of [
+          ['light.reading', 'color_temp'],
+          ['light.strip', 'rgb'],
+        ])
+          ha.states[entity_id] = {
+            entity_id,
+            state: 'off',
+            attributes: { supported_color_modes: [mode] },
+          };
+        c.setConfig({
+          house: 'bedroom',
+          quality: 'lite',
+          markers: 'focus',
+          entities: { ceiling: 'light.reading', strip: 'light.strip' },
+        });
+        c.hass = ha;
+      });
+      await ready();
+      await card.locator('footer [data-zone=ceiling]').click({ delay: 650 });
+      await card.locator('.room-picker').selectOption('bed');
+      await card.locator('.room-dock [data-circuit=strip]').press('Shift+Enter');
+      await card.locator('.rooms [data-circuit=ceiling]').click({ delay: 650 });
+      assert.deepEqual(await page.evaluate(() => window.openedLights), [
+        'light.reading',
+        'light.strip',
+        'light.reading',
+      ]);
+      assert.deepEqual(await page.evaluate(() => ha.calls), []);
     } else {
       await card.locator('aside button').last().click();
       await card.locator('#quality').selectOption('balanced');

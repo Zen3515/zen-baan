@@ -226,6 +226,25 @@ test('RGB power waits for confirmation and a reported hue instead of the preview
   assert.equal(lampColor(zone), 0xac75ff);
 });
 
+test('tunable white uses Kelvin or mired feedback and never the RGB loop', () => {
+  const zone = { rgb: true, color_temp: true, color: '#e4f1ff' };
+  const white = (attributes) => lampColor(zone, { entity_id: 'light.reading', attributes }, true);
+  assert.equal(white({}), null);
+  assert.equal(white({ color_mode: 'color_temp', color_temp_kelvin: 0, color_temp: null }), null);
+  assert.equal(white({ color_temp_kelvin: 4000 }), white({ color_temp: 250 }));
+  const warm = white({ color_temp_kelvin: 2700, effect: 'Adaptive', rgb_color: [60, 0, 240] });
+  const cold = white({ color_temp_kelvin: 6500 });
+  assert.ok((warm & 255) < (cold & 255));
+  assert.equal(white({ rgb_color: [255, 200, 110] }), 0xffc86e);
+  assert.equal(lampColor(zone), 0xe4f1ff);
+  const dual = {
+    attributes: { color_mode: 'color_temp', color_temp_kelvin: 2700, rgb_color: [0, 0, 255] },
+  };
+  assert.equal(lampColor({ rgb: true }, dual), warm);
+  dual.attributes.color_mode = 'rgb';
+  assert.equal(lampColor({ rgb: true }, dual), 255);
+});
+
 const door = normalize({
   id: 'gate',
   floor: 'ground',

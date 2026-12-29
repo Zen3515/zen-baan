@@ -227,7 +227,7 @@ export class DeviceEditor {
     this.el('#air-help').hidden = !room?.air_devices?.tower;
     this.el('#air-error').hidden = true;
     this.rgbZones = this.home.floors.flatMap((f) =>
-      floorLights(f).filter((z) => z.room === id && z.rgb),
+      floorLights(f).filter((z) => z.room === id && z.rgb && !z.color_temp),
     );
     this.el('#strip-options').hidden = !this.rgbZones.length;
     this.loop.schema = this.rgbZones.map((z, i) =>

@@ -1,7 +1,7 @@
 import { deskEntity, deskStatus, DeskPanel } from './desk.js';
 import { airNames, hasAir } from './air-devices.js';
 import { floorLights, actionsFor, clamp, stoveLocations } from './model.js';
-import { Fleet, hold, moreInfo, powerState } from './devices.js';
+import { Fleet, hold, lightDetails, moreInfo, powerState } from './devices.js';
 import { control, icon } from './ui.js';
 import { applianceState, deviceTitle } from './appliances.js';
 import { CameraViewer } from './cameras.js';
@@ -344,12 +344,7 @@ export class Rooms {
       if (entity) hold(btn, () => this.info(item.details));
       else btn.dataset.preview = 'true';
     }
-    if (
-      key &&
-      floorLights(this.card.floor).find((z) => z.id === key)?.rgb &&
-      entity?.startsWith('light.')
-    )
-      hold(btn, () => this.info(entity));
+    if (!item.kind && item.action !== 'none') lightDetails(btn, this.card, entity);
     if (entity) btn.dataset.entity = entity;
     const short =
       item.key === 'front_panels' && label === 'Front panels'
@@ -515,6 +510,7 @@ export class Rooms {
             b.dataset.appliance = n.item.kind;
             hold(b, () => this.info(n.item.details));
           }
+          if (!n.item.kind && n.item.action !== 'none') lightDetails(b, this.card, n.item.entity);
           b.className = 'extra';
           n.footer = b;
           shown.add(identity);
@@ -836,7 +832,8 @@ export class Rooms {
                 ? 'Unavailable'
                 : entity
                   ? reading || s?.state
-                  : 'Unlinked light · Preview only');
+                  : 'Unlinked light · Preview only') +
+              (b.hasAttribute('aria-keyshortcuts') ? ' · Hold for details' : '');
           }
       }
     for (const entry of this.groups) {
