@@ -363,6 +363,13 @@ input[type='checkbox'] {
 .device-settings > * {
   min-width: 0;
 }
+#fan-speed-row small {
+  display: block;
+  margin-top: 6px;
+}
+#fan-speed-row #fan-speed-error {
+  color: var(--error-color, #cf4545);
+}
 nav button {
   padding-inline: 4px;
   font-size: clamp(12px, 3vw, 14px);

@@ -1,5 +1,6 @@
 // Pure card configuration and state conversion. House data never selects an HA service.
 import { deskKeys } from './desk.js';
+import { validSpeeds } from './fan-speed.js';
 import { sensorFields } from './vehicle-data.js';
 export const modes = ['auto', 'ultra', 'balanced', 'lite'];
 export const skies = ['auto', 'day', 'dusk', 'night'];
@@ -7,6 +8,7 @@ export const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
 const id = /^(?!__proto__$|constructor$|prototype$)[a-zA-Z0-9_-]{1,64}$/;
 const validAsset = /^[a-zA-Z0-9_-]{1,100}\.(glb|webp|png|jpe?g)$/;
 const safeEntity = /^[a-z_]+\.[a-z0-9_]+$/;
+export const pumpDomains = ['switch', 'input_boolean'];
 const point = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 function check(ok, message) {
   if (!ok) throw new Error(message);
@@ -21,6 +23,7 @@ export function config(raw) {
     light_modes: {},
     user_floors: {},
     room_lights: {},
+    fan_speeds: {},
     devices: {},
     cameras: {},
     tyres: {},
@@ -120,7 +123,14 @@ export function config(raw) {
       'Select camera entities for each room.',
     );
   }
-  for (const prop of ['room_lights', 'tyres', 'vehicle_sensors', 'devices', 'vehicle_names']) {
+  for (const prop of [
+    'room_lights',
+    'fan_speeds',
+    'tyres',
+    'vehicle_sensors',
+    'devices',
+    'vehicle_names',
+  ]) {
     const mapping = cfg[prop];
     check(
       mapping && typeof mapping === 'object' && !Array.isArray(mapping),
@@ -128,6 +138,13 @@ export function config(raw) {
     );
     for (const [key, fields] of Object.entries(mapping)) {
       check(id.test(key), 'Invalid mapping key.');
+      if (prop === 'fan_speeds') {
+        check(
+          validSpeeds(fields),
+          'Choose at least two distinct whole fan speeds from 1 to 100 for ' + key + '.',
+        );
+        continue;
+      }
       if (prop === 'vehicle_names') {
         check(
           typeof fields === 'string' && fields.trim().length > 0 && fields.length <= 64,
@@ -164,7 +181,7 @@ export function config(raw) {
                 : name === 'tower_swing'
                   ? ['switch']
                   : name === 'water_pump'
-                    ? ['switch']
+                    ? pumpDomains
                     : Object.hasOwn(deskKeys, name)
                       ? ['button', 'input_button']
                       : name === 'desk_height'
@@ -206,7 +223,7 @@ export function config(raw) {
     if (fields.water_pump)
       check(
         !pumpConflict(cfg, room, fields.water_pump),
-        'Choose a separate water pump switch for ' + room + '.',
+        'Choose a separate water pump switch or toggle helper for ' + room + '.',
       );
   }
   return cfg;
@@ -229,11 +246,16 @@ export function airConflict(cfg, room, fields) {
   return false;
 }
 
-// Only a unique switch can be assigned. In particular, a pump must never
-// respond to the all-lights action, a relay from another room or a machine.
+export function pumpDomain(id) {
+  if (typeof id !== 'string' || !safeEntity.test(id)) return;
+  const domain = id.split('.')[0];
+  if (pumpDomains.includes(domain)) return domain;
+}
+
+// Keep pumps independent of light groups, other rooms and machines.
 export function pumpConflict(cfg, room, id) {
   if (!id) return false;
-  if (typeof id !== 'string' || !/^switch\.[a-z0-9_]+$/.test(id)) return true;
+  if (!pumpDomain(id)) return true;
   return (
     Object.entries(cfg.devices || {}).some(([key, fields]) =>
       Object.entries(fields || {}).some(
@@ -241,6 +263,7 @@ export function pumpConflict(cfg, room, id) {
       ),
     ) ||
     Object.values(cfg.entities || {}).includes(id) ||
+    Object.values(cfg.light_modes || {}).includes(id) ||
     (cfg.controls || []).some((c) => c.entity === id) ||
     (cfg.animations || []).some((a) => a.entity === id || a.gate_switch === id)
   );

@@ -148,7 +148,11 @@ export class Rooms {
       if (room.air_devices)
         for (const [air, name] of Object.entries(airNames)) {
           if (!hasAir(room, air)) continue;
-          const entity = devices?.[air] || (air === 'tower_swing' ? devices?.tower_fan : null);
+          const entity =
+            air === 'tower_speed'
+              ? devices?.tower_fan
+              : devices?.[air] || (air === 'tower_swing' ? devices?.tower_fan : null);
+          if (air === 'tower_speed' && !entity?.startsWith('fan.')) continue;
           items.push({ air, name, symbol: air, entity, roomId: room.id });
         }
       if (room.fixtures?.desk)
@@ -237,11 +241,10 @@ export class Rooms {
           });
         }
         const device = this.device(item, label);
-        const key = item.desk
-          ? 'desk'
-          : item.air === 'tower_swing'
-            ? 'tower_fan'
-            : item.air || item.kind;
+        let key = item.air || item.kind;
+        if (item.desk) key = 'desk';
+        if (item.pump) key = 'water_pump';
+        if (key === 'tower_swing' || key === 'tower_speed') key = 'tower_fan';
         if (key && !fixtures.has(key)) {
           const part = key === 'tower_fan' ? 'tower' : 'purifier';
           const point =
@@ -262,7 +265,8 @@ export class Rooms {
       summary.className = 'device summary';
       summary.dataset.summary = room.id;
       group.append(summary);
-      const entry = { room, group, nodes, summary, fixtures };
+      const speed = nodes.find((n) => n.item.air === 'tower_speed');
+      const entry = { room, group, nodes, summary, fixtures, speed };
       this.layer.append(group);
       this.groups.push(entry);
     }
@@ -465,7 +469,11 @@ export class Rooms {
       const active = !r || entry.room === r;
       // Use the same circuits for the layout, badges and group actions. Hidden
       // preview lights still belong to the renderer and keep their state.
-      const controls = hideUnlinked ? entry.nodes.filter((n) => n.item.entity) : entry.nodes;
+      const controls = entry.nodes.filter(
+        (n) =>
+          (!hideUnlinked || n.item.entity) &&
+          (n !== entry.speed || this.card.air.read(entry.room.id, 'tower_speed').supported),
+      );
       entry.controls = controls;
       entry.lights = controls.filter((n) => n.item.key || n.item.entity?.startsWith('light.'));
       entry.summary.innerHTML = icon(entry.lights.length ? 'bulb' : 'sensor');
@@ -479,6 +487,7 @@ export class Rooms {
         strip.dataset.room = entry.room.id;
         if (entry.room.air_devices) {
           strip.dataset.airGroup = 'true';
+          if (controls.length > 7) strip.dataset.many = 'true';
           strip.style.setProperty('--count', controls.length);
         }
         this.dock.append(strip);
@@ -492,7 +501,7 @@ export class Rooms {
       entry.group.hidden = !entry.visible.length || !this.card.view.project;
       entry.summary.hidden = !!r || !controls.length;
       for (const n of entry.nodes) {
-        n.btn.hidden = !strip || (hideUnlinked && !n.item.entity);
+        n.btn.hidden = !strip || !controls.includes(n);
         n.docked = n.btn.hidden ? null : this.device(n.item, n.label);
         if (n.docked) strip.append(n.docked.btn);
         n.footer = null;
@@ -511,6 +520,7 @@ export class Rooms {
             hold(b, () => this.info(n.item.details));
           }
           if (!n.item.kind && n.item.action !== 'none') lightDetails(b, this.card, n.item.entity);
+          if (n.item.air === 'tower_speed') hold(b, () => this.info(n.item.entity));
           b.className = 'extra';
           n.footer = b;
           shown.add(identity);
@@ -681,6 +691,15 @@ export class Rooms {
     }
   }
   sync() {
+    // Fan capabilities can arrive after the floor has loaded.
+    if (
+      this.groups.some(
+        ({ speed, controls, room }) =>
+          speed &&
+          controls.includes(speed) !== this.card.air.read(room.id, 'tower_speed').supported,
+      )
+    )
+      return this.filter();
     if (this.desk?.dialog.open) this.desk.paint();
     const { state, ha, buttons } = this.card;
     this.fleet.sync();

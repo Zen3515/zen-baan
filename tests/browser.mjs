@@ -265,10 +265,17 @@ async function check(noGL) {
                     air_devices: { tower: 'FanBody', purifier: 'Filter' },
                     fixtures: { tower_fan: [-1, 1, -1], purifier: [1, 0.5, -1], tv: [1, 1, 1] },
                   },
+                  {
+                    id: 'utility',
+                    bounds: [-2, -4, 2, -2],
+                    water_pump: true,
+                    fixtures: { water_pump: [1, 0.8, -3.5] },
+                  },
                 ],
                 zones: [
                   { id: 'ceiling', room: 'bed' },
                   { id: 'strip', room: 'bed', rgb: true },
+                  { id: 'worklight', room: 'utility' },
                 ],
               },
             ],
@@ -297,6 +304,15 @@ async function check(noGL) {
         'on',
       );
       assert.deepEqual(await page.evaluate(() => ha.calls), []);
+      await card.locator('.room-picker').selectOption('utility');
+      const pump = map.locator('[data-fixture=water_pump] [data-pump=utility]');
+      await pump.click();
+      assert.equal(await pump.getAttribute('aria-checked'), 'true');
+      assert.equal(
+        await map.locator('.room:not([data-fixture]) [data-circuit=worklight]:visible').count(),
+        1,
+      );
+      assert.deepEqual(await page.evaluate(() => ha.calls), []);
       await display.click();
       await hidePreviews.check();
       assert.equal(await map.locator('.device:visible').count(), 0);
@@ -319,6 +335,8 @@ async function check(noGL) {
           quality: 'lite',
           markers: 'focus',
           entities: { ceiling: 'light.reading', strip: 'light.strip' },
+          devices: { bed: { tower_fan: 'fan.tower' } },
+          fan_speeds: { bed: [20, 60, 90] },
         });
         c.hass = ha;
       });
@@ -333,6 +351,66 @@ async function check(noGL) {
         'light.reading',
       ]);
       assert.deepEqual(await page.evaluate(() => ha.calls), []);
+      // A late capability update adds Speed to the existing fan in room focus.
+      const speed = card.locator('.room-dock [data-air=tower_speed]');
+      assert.equal(await speed.count(), 0);
+      const reportSpeed = (percentage) =>
+        page.evaluate(
+          (percentage) => update('fan.tower', 'on', { supported_features: 1, percentage }),
+          percentage,
+        );
+      await reportSpeed(20);
+      await speed.press('Shift+Enter');
+      assert.equal(await page.evaluate(() => window.openedLights.at(-1)), 'fan.tower');
+      await speed.click();
+      assert.ok(await speed.isDisabled());
+      assert.equal(await speed.locator('.reading').innerText(), '20%');
+      await reportSpeed(60);
+      assert.equal(await speed.locator('.reading').innerText(), '60%');
+      assert.deepEqual(await page.evaluate(() => ha.calls), [
+        ['fan', 'set_percentage', { entity_id: 'fan.tower', percentage: 60 }],
+      ]);
+      await page.evaluate(() => update('fan.tower', 'on', { supported_features: 2 }));
+      assert.equal(await speed.count(), 0);
+      // Change HA's theme while the dialog stays open, independently of the sky.
+      await card.evaluate((c) => {
+        const fixtures = { stove: [0, 1, 0], washer: [1, 0, 0], dishwasher: [2, 0, 0] };
+        const room = { id: 'kitchen', name: 'Kitchen', hob_layout: 'induction_3', fixtures };
+        c.appliances.bind({ floors: [{ id: 'floor', rooms: [room] }] });
+        c.appliances.show();
+      });
+      for (const dark of [true, false]) {
+        const palette = dark
+          ? ['rgb(16, 18, 20)', 'rgb(32, 34, 36)', 'rgb(48, 50, 52)', 'rgb(241, 242, 243)']
+          : ['rgb(250, 251, 252)', 'rgb(255, 255, 255)', 'rgb(235, 237, 239)', 'rgb(16, 17, 18)'];
+        const colors = await card.evaluate(
+          (c, { darkMode, palette }) => {
+            c.hass = { ...ha, themes: { darkMode } };
+            [
+              'primary-background',
+              'card-background',
+              'secondary-background',
+              'primary-text',
+            ].forEach((name, i) => c.style.setProperty('--' + name + '-color', palette[i]));
+            const style = (selector) => getComputedStyle(c.el('.appliances ' + selector));
+            return ['day', 'dusk', 'night'].map((sky) => {
+              c.selectSky(sky);
+              return [
+                getComputedStyle(c.appliances.dialog).backgroundColor,
+                style('.a-head button').backgroundColor,
+                style('.a-item').backgroundColor,
+                style('.a-tabs').backgroundColor,
+                style('.a-tabs button[aria-pressed=false]').color,
+                style('.a-meta').color,
+              ];
+            });
+          },
+          { darkMode: dark, palette },
+        );
+        const [paper, flat, pale, ink] = palette;
+        for (const actual of colors) assert.deepEqual(actual, [paper, flat, flat, pale, ink, ink]);
+      }
+      await card.locator('[aria-label="Close appliances"]').click();
     } else {
       await card.locator('aside button').last().click();
       await card.locator('#quality').selectOption('balanced');

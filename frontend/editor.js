@@ -124,6 +124,7 @@ class Editor extends HTMLElement {
         delete next.invert_position;
         delete next.on_means_closed;
         delete next.room_lights;
+        delete next.fan_speeds;
         delete next.devices;
         delete next.cameras;
         delete next.tyres;

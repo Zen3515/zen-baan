@@ -5,12 +5,11 @@ import { WaterPumps } from '../frontend/water-pump.js';
 
 const rooms = ['kitchen', 'bath4', 'bath5'];
 const make = () => Object.fromEntries(rooms.map((r) => [r, { water_pump: 'switch.' + r }]));
-function harness() {
-  const devices = make(),
-    calls = [],
+function harness(devices = make()) {
+  const calls = [],
     notes = [];
   const states = Object.fromEntries(
-    rooms.map((room) => ['switch.' + room, { entity_id: 'switch.' + room, state: 'off' }]),
+    Object.values(devices).map(({ water_pump: id }) => [id, { entity_id: id, state: 'off' }]),
   );
   const c = {
     floor: { short_name: '4F', rooms: rooms.map((id) => ({ id, water_pump: true })) },
@@ -24,7 +23,7 @@ function harness() {
   const p = (c.pumps = new WaterPumps(c));
   return { c, p, states, calls, notes, devices };
 }
-test('pump assignments reject duplicate and non-switch entities', () => {
+test('pump assignments reject duplicates, malformed IDs and unsupported domains', () => {
   assert.doesNotThrow(() => config({ house: 'test', devices: make() }));
   for (const id of [
     'switch.kitchen',
@@ -32,10 +31,51 @@ test('pump assignments reject duplicate and non-switch entities', () => {
     'sensor.flow',
     'light.foo',
     'switch.bath4, switch.bath5',
+    'input_boolean.bath4, input_boolean.bath5',
+    'input_button.pump',
+    'binary_sensor.pump',
   ]) {
     const devices = make();
     devices.bath4.water_pump = id;
     assert.throws(() => config({ house: 'test', devices }));
+  }
+});
+test('a pump helper must be dedicated to one room', () => {
+  const id = 'input_boolean.pump';
+  const devices = make();
+  devices.kitchen.water_pump = id;
+  for (const patch of [
+    { entities: { kitchen_lamp: id } },
+    { light_modes: { kitchen_strip: id } },
+    { controls: [{ entity: id, rooms: ['bath4'] }] },
+    { animations: [{ entity: id }] },
+  ]) {
+    assert.throws(() => config({ house: 'test', devices, ...patch }), /separate water pump/);
+  }
+  devices.bath4.water_pump = id;
+  assert.throws(() => config({ house: 'test', devices }), /separate water pump/);
+});
+test('mixed pump bindings use the selected domain and wait for individual feedback', async () => {
+  const devices = make();
+  const id = 'input_boolean.bath4';
+  devices.bath4.water_pump = id;
+  devices.bath5.water_pump = 'input_boolean.bath5';
+  const { p, calls, states } = harness(devices);
+  try {
+    states['input_boolean.bath5'].state = 'unavailable';
+    for (const room of ['kitchen', 'bath4', 'bath4', 'bath5']) await p.toggle(room);
+    assert.deepEqual(calls, [
+      ['switch', 'turn_on', { entity_id: 'switch.kitchen' }],
+      ['input_boolean', 'turn_on', { entity_id: id }],
+    ]);
+    assert.equal(states[id].state, 'off');
+    states[id].state = 'on';
+    p.refresh();
+    assert.deepEqual([...p.pending.keys()], ['switch.kitchen']);
+    await p.toggle('bath4');
+    assert.deepEqual(calls[2], ['input_boolean', 'turn_off', { entity_id: id }]);
+  } finally {
+    p.clear();
   }
 });
 test('pump cannot share a light, appliance or gate switch', () => {

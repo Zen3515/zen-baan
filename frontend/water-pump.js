@@ -1,4 +1,6 @@
-// One switch per room. A local preview never has a Home Assistant target.
+import { pumpDomain } from './model.js';
+
+// One entity per room. A local preview never has a Home Assistant target.
 export class WaterPumps {
   constructor(card) {
     this.card = card;
@@ -26,12 +28,13 @@ export class WaterPumps {
     if (!id) {
       this.preview.set(room, !this.preview.get(room));
       c.sync();
-      c.notice('Pump preview only. Link this room’s switch in Devices.', 2000);
+      c.notice('Pump preview only. Link a switch or toggle helper in Devices.', 2000);
       return;
     }
+    const domain = pumpDomain(id);
     const state = c.ha.states[id];
     if (
-      !/^switch\.[a-z0-9_]+$/.test(id) ||
+      !domain ||
       state?.entity_id !== id ||
       !['on', 'off'].includes(state.state) ||
       this.pending.has(id)
@@ -52,7 +55,7 @@ export class WaterPumps {
     c.sync();
     try {
       // Never retry or send a group command. Show only confirmed HA state.
-      await c.ha.callService('switch', 'turn_' + target, { entity_id: id });
+      await c.ha.callService(domain, 'turn_' + target, { entity_id: id });
     } catch {
       fail(' could not be switched.');
     }

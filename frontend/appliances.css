@@ -50,12 +50,20 @@ aside .appliance-menu {
   right: -4px;
   top: -5px;
 }
+/* The dialog belongs to the HA dashboard. Only the scene follows the sun. */
 .appliances {
-  --muted: #586d65;
-  --accent: #1e6154;
-  --on: #d7eee5;
-  --flat: #fcfcf8;
-  --pale: #eff1eb;
+  color-scheme: light;
+  --paper: var(--primary-background-color, #fafafa);
+  --flat: var(--card-background-color, #fff);
+  --pale: var(--secondary-background-color, #e5e5e5);
+  --ink: var(--primary-text-color, #141414);
+  --muted: var(--secondary-text-color, #5e5e5e);
+  --line: var(--divider-color, #0000001f);
+  --accent: var(--ha-color-primary-30, #006787);
+  --on: var(--ha-color-fill-success-normal-resting, #d7eee5);
+  --running: var(--ha-color-on-success-normal, #175d3a);
+  --hot: var(--ha-color-fill-warning-normal-resting, #ffddbf);
+  --heat: var(--ha-color-on-warning-normal, #8d3516);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
@@ -71,12 +79,26 @@ aside .appliance-menu {
   background: #17252161;
   backdrop-filter: blur(3px);
 }
-[data-sky='night'] .appliances {
-  --muted: #bccdce;
-  --accent: #ace6cf;
-  --on: #214b43;
-  --flat: #263541;
-  --pale: #344552;
+:host([data-dark]) .appliances {
+  color-scheme: dark;
+  --paper: var(--primary-background-color, #111);
+  --flat: var(--card-background-color, #1c1c1c);
+  --pale: var(--secondary-background-color, #282828);
+  --ink: var(--primary-text-color, #e1e1e1);
+  --muted: var(--secondary-text-color, #aaa);
+  --line: var(--divider-color, #e1e1e11f);
+  --accent: var(--ha-color-text-link, #5ed2fa);
+  --on: var(--ha-color-fill-success-normal-resting, #163d30);
+  --running: var(--ha-color-on-success-normal, #a2ebc5);
+  --hot: var(--ha-color-fill-warning-normal-resting, #492511);
+  --heat: var(--ha-color-on-warning-normal, #ffba80);
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  /* Keep small accent labels readable even with a bright primary color. */
+  :host([data-dark]) .appliances,
+  .appliances {
+    --accent: color-mix(in srgb, var(--primary-color, #009ac7) 55%, var(--ink));
+  }
 }
 .a-head,
 .a-top,
@@ -97,6 +119,10 @@ aside .appliance-menu {
   line-height: 1.2;
   font-weight: 600;
   color: var(--ink);
+}
+.appliances button:focus-visible {
+  outline-color: var(--accent);
+  outline-offset: 1px;
 }
 .a-head button {
   background: var(--flat);
@@ -167,6 +193,12 @@ aside .appliance-menu {
   color: var(--accent);
   box-shadow: 0 1px 4px #071e2319;
 }
+@supports (color: color-mix(in srgb, black, white)) {
+  .a-tabs button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 14%, var(--flat));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent);
+  }
+}
 .a-tabs button[data-state='on']::before {
   content: '';
   border-radius: 50%;
@@ -221,11 +253,14 @@ aside .appliance-menu {
 .a-item:not([data-state='on']) .a-glow {
   opacity: 0;
 }
-.a-item[data-state='on'] .a-art {
-  background: var(--on);
+.a-item[data-machine='stove'] {
+  --on: var(--hot);
+  --running: var(--heat);
 }
-.a-item[data-machine='stove'][data-state='on'] .a-art {
-  background: #fae6cf;
+@supports (color: color-mix(in srgb, black, white)) {
+  .a-item[data-state='on'] .a-art {
+    background: color-mix(in srgb, var(--on) 42%, var(--pale));
+  }
 }
 .a-copy {
   min-width: 0;
@@ -242,12 +277,8 @@ aside .appliance-menu {
   line-height: 1.3;
 }
 .a-item[data-state='on'] .a-status {
-  color: var(--accent);
+  color: var(--running);
   background: var(--on);
-}
-.a-item[data-machine='stove'][data-state='on'] .a-status {
-  color: #8d3516;
-  background: #ffddbf;
 }
 .a-actions {
   margin-top: 11px;
@@ -265,9 +296,12 @@ aside .appliance-menu {
 }
 .a-actions .a-power {
   margin-left: auto;
-  background: var(--zen);
-  color: #fff;
   padding: 0 13px;
+}
+.a-actions .a-power,
+.a-request button:last-child {
+  background: var(--accent);
+  color: var(--paper);
 }
 .a-item[data-state='on'] .a-power {
   color: var(--ink);
@@ -285,14 +319,10 @@ aside .appliance-menu {
   flex: 1;
   background: var(--pale);
 }
-.a-request button:last-child {
-  background: var(--zen);
-  color: white;
-}
 .appliances button.a-power:hover:not(:disabled),
-.a-request button:last-child:hover {
-  color: white;
-  background: #164d42;
+.appliances .a-request button:last-child:hover:not(:disabled) {
+  color: var(--paper);
+  background: var(--ink);
 }
 .a-message:empty {
   display: none;
@@ -348,7 +378,10 @@ footer [data-appliance='washer'][data-power='on'] svg {
   justify-content: flex-start;
   padding: 8px 15px;
 }
-.has-appliances.focused .room-dock [data-appliance]:not([data-appliance='tv']) .caption {
+.has-appliances.focused
+  .room-dock
+  [data-appliance]:not([data-appliance='tv'], [data-appliance='soundbar'])
+  .caption {
   position: static;
   max-width: 146px;
   margin: 0;
@@ -363,7 +396,9 @@ footer [data-appliance='washer'][data-power='on'] svg {
   padding: 0;
   overflow-wrap: anywhere;
 }
-.has-appliances.focused .room-dock .room:has([data-appliance]:not([data-appliance='tv'])) {
+.has-appliances.focused
+  .room-dock
+  .room:has([data-appliance]:not([data-appliance='tv'], [data-appliance='soundbar'])) {
   gap: 10px;
 }
 @media (max-width: 399px) {

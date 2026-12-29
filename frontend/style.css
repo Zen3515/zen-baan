@@ -1990,6 +1990,27 @@ footer button[data-air][aria-checked='true'] svg {
   min-width: calc(var(--count) * 52px);
   justify-items: center;
 }
+.room-dock {
+  container-type: inline-size;
+}
+@container (max-width: 413px) {
+  .compact .room-dock .room[data-air-group][data-many] {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    min-width: 0;
+    height: auto;
+    row-gap: 6px;
+  }
+  .compact .room-dock .room[data-air-group][data-many] .device {
+    margin-inline: calc(10% - 23px);
+    margin-bottom: 28px;
+  }
+  /* Keep power, speed and swing together on the second row. */
+  .compact .room-dock .room[data-air-group][data-many] [data-air] {
+    order: 1;
+  }
+}
 .room-dock .room[data-air-group] .device {
   margin-inline: 0;
 }
@@ -2008,6 +2029,9 @@ footer button[data-air][aria-checked='true'] svg {
   line-height: 1.1;
   background: transparent;
   box-shadow: none;
+}
+.compact .room-dock .room[data-air-group][data-many] .caption {
+  max-width: 60px;
 }
 .compact .room-dock .room[data-air-group] .device:has(.reading:not(:empty)) svg {
   width: 19px;

@@ -1,5 +1,12 @@
-// Power and oscillation have different feedback, even when they share a fan entity.
-export const airNames = { tower_fan: 'Tower fan', tower_swing: 'Swing', purifier: 'Purifier' };
+import { speedCycle, supportsSpeed } from './fan-speed.js';
+
+// Power, speed and oscillation have different feedback, even on one fan.
+export const airNames = {
+  tower_fan: 'Tower fan',
+  tower_speed: 'Speed',
+  tower_swing: 'Swing',
+  purifier: 'Purifier',
+};
 export const hasAir = (room, kind) =>
   !!room.air_devices?.[kind === 'purifier' ? 'purifier' : 'tower'];
 const slot = (room, kind) => room + '.' + kind;
@@ -19,12 +26,42 @@ export class AirDevices {
   read(room, kind) {
     const c = this.card,
       d = c.cfg.devices[room] || {};
+    const key = slot(room, kind);
+    const busy = this.pending.has(key);
+    if (kind === 'tower_speed') {
+      const fan = this.read(room, 'tower_fan');
+      const state = c.ha.states[fan.id];
+      const { speeds, value, next } = speedCycle(state?.attributes, c.cfg.fan_speeds?.[room]);
+      const supported = state?.entity_id === fan.id && supportsSpeed(state) && speeds.length > 1;
+      const blocked = fan.busy || fan.on === false;
+      const available = supported && fan.on !== null && c.ha.connected !== false;
+      const disabled = !available || busy || blocked;
+      const label = !available
+        ? 'N/A'
+        : fan.on === false
+          ? 'Idle'
+          : value == null
+            ? '—'
+            : Math.round(value) + '%';
+      return {
+        id: fan.id,
+        key,
+        busy,
+        blocked,
+        disabled,
+        supported,
+        available,
+        value,
+        next,
+        label,
+        on: null,
+      };
+    }
     const swing = kind === 'tower_swing';
     const id = d[kind] || (swing ? d.tower_fan : null);
     const native = swing && !d.tower_swing && !!id;
     const state = id ? c.ha.states[id] : null;
     const known = !!state && state.entity_id === id && binary(state.state) !== null;
-    const key = slot(room, kind);
     const local = !id;
     const on = local
       ? this.local.get(key) === true
@@ -36,7 +73,6 @@ export class AirDevices {
             : null
           : binary(state.state);
     const fan = swing ? this.read(room, 'tower_fan') : null;
-    const busy = this.pending.has(key);
     const blocked = swing && (fan.busy || fan.on !== true || (!d.tower_fan && d.tower_swing));
     const missing = native && known && on === null;
     const label = busy
@@ -55,8 +91,12 @@ export class AirDevices {
   }
   refresh() {
     for (const [key, t] of this.pending) {
-      const { on, id } = this.read(t.room, t.kind);
-      if (id !== t.id || on === t.target || on === null) {
+      const s = this.read(t.room, t.kind);
+      const done =
+        t.kind === 'tower_speed'
+          ? !s.available || s.blocked || (s.value != null && s.value !== t.before)
+          : s.on === t.target || s.on === null;
+      if (s.id !== t.id || done) {
         clearTimeout(t.timer);
         this.pending.delete(key);
       }
@@ -83,9 +123,10 @@ export class AirDevices {
       !c.floor?.rooms.some((r) => r.id === room && hasAir(r, kind))
     )
       return;
-    const { id, key, native, on, disabled, local } = this.read(room, kind);
+    const { id, key, native, on, disabled, local, next, value } = this.read(room, kind);
     if (disabled) return;
-    const target = !on;
+    const speed = kind === 'tower_speed';
+    const target = speed ? next : !on;
     if (local) {
       this.local.set(key, target);
       c.sync();
@@ -93,7 +134,7 @@ export class AirDevices {
       return;
     }
     if (!/^(fan|switch)\.[a-z0-9_]+$/.test(id)) return;
-    const t = { id, room, kind, target };
+    const t = { id, room, kind, target, before: value };
     const fail = (notice) => {
       if (this.pending.get(key) !== t) return;
       clearTimeout(t.timer);
@@ -105,7 +146,9 @@ export class AirDevices {
     t.timer = setTimeout(() => fail(' did not report a change.'), 7000);
     c.sync();
     try {
-      if (native)
+      if (speed)
+        await c.ha.callService('fan', 'set_percentage', { entity_id: id, percentage: target });
+      else if (native)
         await c.ha.callService('fan', 'oscillate', { entity_id: id, oscillating: target });
       else
         await c.ha.callService(id.split('.')[0], target ? 'turn_on' : 'turn_off', {
@@ -126,7 +169,14 @@ export class AirDevices {
         : s.label === 'N/A'
           ? 'Unavailable'
           : s.label;
-    const title = label + ' · ' + status + (s.local ? ' · Preview only' : '');
+    const detail =
+      air === 'tower_speed' && !s.disabled ? ' · Next ' + s.next + '% · Hold for details' : '';
+    const title =
+      label +
+      ' · ' +
+      status +
+      (air === 'tower_speed' && s.busy ? ' · Waiting' : detail) +
+      (s.local ? ' · Preview only' : '');
     for (const b of [n.btn, n.docked?.btn, n.footer]) {
       if (!b) continue;
       b.dataset.air = air;

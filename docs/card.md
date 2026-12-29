@@ -266,13 +266,15 @@ Tap a supported hob, dishwasher or washer on the floor or its control to open a 
 
 Optional room metadata such as `"appliance_images": {"washer": "washer.webp"}` uses a local WebP image for the appliance. Place it next to the house manifest. The card falls back to a built-in illustration if a picture is missing.
 
+The appliance dialog follows your Home Assistant theme. Changing the house lighting between day, dusk and night leaves the dialog colors unchanged.
+
 **Devices** shows fields for the selected room based on its `house.json` geometry. Keep Home Assistant entity IDs in the card. Use the same room and circuit IDs you exported.
 
 | Feature | Room data in the house | Card mapping and behavior |
 | --- | --- | --- |
 | Washer or dishwasher | `fixtures.washer` or `fixtures.dishwasher` at the display | Use a switch or input boolean for confirmed power commands. A sensor or binary sensor shows status only. Optional `_cycle` and `_remaining` sensors show progress. Power alone never sends a cycle selection. |
 | Three-zone induction hob | `"hob_layout": "induction_3"` on a room with a stove surface | The stove entity reports overall power. Individual heating zones have no controls. |
-| Water pump | `"water_pump": true` | Map a dedicated `switch.*` per room. The card rejects shared pump entities. Light groups leave pumps unchanged. |
+| Water pump | `"water_pump": true` | Choose a dedicated `switch.*` or `input_boolean.*` under **Devices → Room → Water pump**. Light groups leave pumps unchanged. For a toggle helper, the card shows the helper’s state. Your Home Assistant automation controls the physical pump. |
 | Tower fan and purifier | `"air_devices": {"tower": "FanBody", "purifier": "AirFilter"}` | Map separate fan or switch entities. Swing follows the fan’s `oscillating` attribute or a dedicated switch. The movable tower node rotates about its local Y axis while powered and swinging. |
 | RGB effects | A zone with `"rgb": true` and a room ID | Set the light in **Home**. For lights without an effect attribute, select the optional mode signal in **Devices**. Each RGB circuit has its own setting. |
 
@@ -290,9 +292,15 @@ devices:
   study:
     tower_fan: fan.study
     purifier: fan.filter
+fan_speeds:
+  study: [30, 60, 100]
 light_modes:
   reading_strip: binary_sensor.reading_effect
 ```
+
+In **Devices**, select a room with a tower fan. Choose a `fan.*` entity under **Tower fan · power and speed**. For fans with percentage control, tapping **Speed** sends the next percentage to that fan. The button shows the reported value and waits for feedback before accepting another tap. Hold it for the native fan controls. Power and swing stay separate. Speed is disabled while power is off. A dedicated power switch supports on/off only.
+
+Enter **Fan speed cycle (%)** in tap order, such as `30, 60, 100`. The next tap after 100 returns to 30. Use at least two different whole numbers from 1 to 100. Clear the field for 25, 50, 75 and 100. The editor shows how these map to the fan’s supported levels and skips duplicates. After an external change to a value outside the list, the next tap chooses the next higher saved speed, or the first when there is none.
 
 Optional fields for hand-authored models and post-export scripts follow the same coordinate conventions as the rest of the manifest.
 
@@ -319,6 +327,7 @@ devices:
 
 - A purifier can work on its own. Set `"air_devices": {"purifier": "AirFilter"}` with the GLB node name and add `fixtures.purifier` for the control location. Tap to toggle a fan or switch.
 - Set `fixtures.soundbar` under the TV. Tap its control to open the soundbar’s Home Assistant media controls. It has its own `media_player` entity, independent of the TV.
+- For a room with `"water_pump": true`, set `fixtures.water_pump` to a floor-relative `[x, y, z]` point to place the pump button there in room focus. Omit the point to keep the button in the center row.
 - Set `fixtures.desk` at the desk. Each direction or preset uses a distinct `button` or `input_button`. One tap sends one press. Use step buttons for Up and Down. A helper needs an automation to move the desk. Leave unsupported actions blank.
 - With no desk mappings the panel simulates movement locally. Once mapped, only configured commands are offered. An optional height sensor accepts mm, cm, m or in. Height alone gives a read-only panel. The live display follows measurements even if commands come from another controller.
 - For movement in 3D, group the desktop and moving parts in one GLB node and add `"desk_lift": {"node": "DeskLift", "seated_cm": 70, "standing_cm": 110, "units_per_meter": 1}` to the room. Export the node in its seated position with parent Y pointing up. Match these example values to the model. Travel is clamped visually. Lite keeps the controls and readout with a fixed image.

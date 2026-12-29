@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AirDevices } from '../frontend/air-devices.js';
+import { speedCycle } from '../frontend/fan-speed.js';
 import { airMotion } from '../frontend/air-motion.js';
 import { config } from '../frontend/model.js';
 import { lampColor } from '../frontend/commands.js';
@@ -135,6 +136,88 @@ test('air control assignments reject duplicates and invalid domains', () => {
   ]) {
     assert.throws(() => config({ house: 'test', devices: { studio } }));
   }
+});
+test('speed taps follow saved order, wait for feedback and wrap without switching power', async () => {
+  const { a, set, calls, c, update } = mock();
+  c.cfg.fan_speeds.studio = [30, 90, 55];
+  const read = () => a.read('studio', 'tower_speed');
+  const report = (percentage, oscillating = false) =>
+    update('fan.tower', 'on', { percentage, oscillating, supported_features: 3 });
+  try {
+    report(30);
+    await set('tower_speed');
+    report(30, true);
+    assert.equal(read().busy, true);
+    assert.equal(read().label, '30%');
+    await set('tower_speed');
+    report(90);
+    await set('tower_speed');
+    report(55);
+    await set('tower_speed');
+    report(30);
+    assert.equal(a.pending.size, 0);
+    report(47);
+    await set('tower_speed');
+    assert.deepEqual(
+      calls,
+      [90, 55, 30, 55].map((percentage) => [
+        'fan',
+        'set_percentage',
+        { entity_id: 'fan.tower', percentage },
+      ]),
+    );
+    update('fan.tower', 'off', { percentage: 0, supported_features: 1 });
+    assert.equal(a.pending.size, 0);
+    await set('tower_speed');
+    assert.equal(calls.length, 4);
+  } finally {
+    a.clear();
+  }
+});
+test('speed cycle matches real levels, including rounded percentages', () => {
+  const step = { percentage_step: 100 / 3 };
+  assert.deepEqual(speedCycle(step).speeds, [33, 66, 100]);
+  assert.equal(speedCycle({ ...step, percentage: 67 }).next, 100);
+  assert.deepEqual(speedCycle(step, [20, 30, 95]).speeds, [33, 100]);
+  assert.equal(speedCycle({ percentage: 100 }).next, 25);
+  assert.equal(speedCycle({ percentage: null }, [40, 70, 100]).next, 40);
+});
+test('speed configuration requires separate whole percentages and excludes off', () => {
+  for (const cycle of [[0, 25], [10, 101], [70, 70], [25], [50, 60.1], '50,75', [30, '80']])
+    assert.throws(() => config({ house: 'test', fan_speeds: { studio: cycle } }));
+  assert.deepEqual(
+    config({ house: 'test', fan_speeds: { studio: [20, 75, 55] } }).fan_speeds.studio,
+    [20, 75, 55],
+  );
+});
+test('speed cannot control a switch, an unsupported, stale or unavailable fan, or an unlinked preview', async () => {
+  for (const devices of [air, { tower_fan: 'switch.desk' }, {}]) {
+    const { a, set, update, calls, c } = mock(devices);
+    const id = devices.tower_fan;
+    for (const state of ['unavailable', 'unknown', 'off']) {
+      update(id, state, { percentage: 60, supported_features: 1 });
+      await set('tower_speed');
+    }
+    update(id, 'on', { percentage: 60, supported_features: 2 });
+    await set('tower_speed');
+    update(id, 'on', { percentage: 60, supported_features: 1 });
+    if (id === 'fan.tower') c.ha.states[id].entity_id = 'fan.different';
+    await set('tower_speed');
+    await a.toggle('other', 'tower_speed');
+    assert.deepEqual(calls, []);
+    a.clear();
+  }
+});
+test('a speed command failure keeps the confirmed reading and releases the control', async () => {
+  const { a, c, notes, set, update } = mock();
+  update('fan.tower', 'on', { percentage: 35, supported_features: 1 });
+  c.ha.callService = async () => {
+    throw Error('mock');
+  };
+  await set('tower_speed');
+  assert.equal(a.pending.size, 0);
+  assert.equal(a.read('studio', 'tower_speed').label, '35%');
+  assert.equal(notes.length, 1);
 });
 test('swing moves the body only while powered, enabled and visible', () => {
   const body = { rotation: { y: 0.47 } },

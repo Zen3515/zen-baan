@@ -2,12 +2,14 @@ import {
   floorLights,
   airConflict,
   pumpConflict,
+  pumpDomains,
   fleetFor,
   wheelsFor,
   bikeWheels,
   stoveLocations,
 } from './model.js';
 import { deskKeys } from './desk.js';
+import { speedCycle, supportsSpeed, validSpeeds } from './fan-speed.js';
 import { bikeSensors, carSensors } from './vehicle-data.js';
 import { vehicleName } from './devices.js';
 
@@ -36,8 +38,8 @@ export class DeviceEditor {
     <small>Select one or more cameras for this room or outdoor area. Only the camera you open will load.</small>
     <div id="pump-row" hidden>
       <ha-form id="pump-switch"></ha-form>
-      <small id="pump-help">Assign a separate switch to this room. Room lights never change the pump.</small>
-      <small id="pump-error" role="alert" hidden>Choose a different switch. This one is already assigned.</small>
+      <small id="pump-help">Choose a dedicated switch or input_boolean helper for this room. Room lights never change the pump.</small>
+      <small id="pump-error" role="alert" hidden>Choose a different entity. This one is already assigned.</small>
     </div>
     <div id="strip-options" hidden>
       <ha-form id="strip-loop"></ha-form>
@@ -47,6 +49,14 @@ export class DeviceEditor {
     <small id="desk-error" hidden role="alert">Choose a distinct button for each desk action.</small>
     <small id="air-error" hidden role="alert">Use different entities for fan power, swing and purifier. Check that they are not assigned elsewhere.</small>
     <small id="air-help" hidden>Swing follows the tower fan’s oscillation setting by default. If it has its own switch, select that switch too.</small>
+    <div id="fan-speed-row" hidden>
+      <label>Fan speed cycle (%)
+        <input id="fan-speeds" type="text" autocomplete="off" aria-describedby="fan-speed-help fan-speed-error">
+      </label>
+      <small>Enter at least two percentages separated by commas, in tap order. Clear to use the default speeds.</small>
+      <small id="fan-speed-help"></small>
+      <small id="fan-speed-error" role="alert" hidden></small>
+    </div>
     <small id="machine-help" hidden>Choose a switch to control power with confirmation, or a sensor for display only. Use a separate cycle phase and remaining minutes if available. Power does not start a program.</small>
     <small id="stove-help" hidden>The stove shows whole-appliance power. Use an on/off sensor or a power sensor that reads zero when off. Tap the stove in room view for details.</small>
     <small>Hold the TV to open its controls.</small>
@@ -74,6 +84,29 @@ export class DeviceEditor {
         ?.focus({ preventScroll: true });
     };
     this.name = this.el('#vehicle-name');
+    this.speeds = this.el('#fan-speeds');
+    this.speeds.onchange = () => {
+      const text = this.speeds.value.trim();
+      const values = text.split(',').map((v) => (/^\d+%?$/.test(v.trim()) ? parseInt(v, 10) : NaN));
+      const error = this.el('#fan-speed-error');
+      if (
+        text &&
+        (!validSpeeds(values) || speedCycle(this.fanState()?.attributes, values).speeds.length < 2)
+      ) {
+        this.speeds.setAttribute('aria-invalid', 'true');
+        error.textContent =
+          'Use distinct whole numbers from 1 to 100 that give at least two fan speeds. The previous cycle is unchanged.';
+        error.hidden = false;
+        return;
+      }
+      this.change('fan_speeds', this.room.value, text ? values : null);
+    };
+    this.speeds.onkeydown = (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        this.speeds.blur();
+      }
+    };
     this.name.onchange = () => this.change('vehicle_names', this.car.value, this.name.value.trim());
     this.name.onkeydown = (e) => {
       if (e.key === 'Enter') {
@@ -120,7 +153,7 @@ export class DeviceEditor {
       this.save(cfg);
     });
     this.pump = this.el('#pump-switch');
-    this.pump.schema = [picker('water_pump', 'Water pump · switch', 'switch')];
+    this.pump.schema = [picker('water_pump', 'Water pump · switch or toggle helper', pumpDomains)];
     this.pump.computeLabel = (field) => field.label;
     this.pump.addEventListener('value-changed', (e) => {
       e.stopPropagation();
@@ -190,7 +223,27 @@ export class DeviceEditor {
     this.save(next);
   }
   set hass(ha) {
+    this.ha = ha;
     for (const form of this.root.querySelectorAll('ha-form')) form.hass = ha;
+    this.speedHelp();
+  }
+  fanState() {
+    const id = this.raw?.devices?.[this.room.value]?.tower_fan;
+    return this.ha?.states?.[id];
+  }
+  speedHelp() {
+    if (this.el('#fan-speed-row').hidden) return;
+    const room = this.room.value;
+    const fan = this.fanState();
+    const saved = this.raw.fan_speeds?.[room];
+    const { speeds } = speedCycle(fan?.attributes, saved);
+    this.speeds.placeholder = speedCycle(fan?.attributes).speeds.join(', ');
+    this.el('#fan-speed-help').textContent =
+      fan && !supportsSpeed(fan)
+        ? 'This fan is not reporting percentage control.'
+        : speeds.length < 2
+          ? 'These values resolve to one speed. Choose a wider range.'
+          : 'Tap Speed to cycle through ' + speeds.map((p) => p + '%').join(' → ') + ' and repeat.';
   }
   open(home, raw) {
     this.home = home;
@@ -225,6 +278,12 @@ export class DeviceEditor {
     const machines = ['washer', 'dishwasher'].filter((k) => room?.fixtures?.[k]);
     this.el('#desk-error').hidden = true;
     this.el('#air-help').hidden = !room?.air_devices?.tower;
+    this.el('#fan-speed-row').hidden =
+      !room?.air_devices?.tower || !raw.devices?.[id]?.tower_fan?.startsWith('fan.');
+    this.speeds.value = raw.fan_speeds?.[id]?.join(', ') || '';
+    this.speeds.removeAttribute('aria-invalid');
+    this.el('#fan-speed-error').hidden = true;
+    this.speedHelp();
     this.el('#air-error').hidden = true;
     this.rgbZones = this.home.floors.flatMap((f) =>
       floorLights(f).filter((z) => z.room === id && z.rgb && !z.color_temp),
@@ -243,7 +302,7 @@ export class DeviceEditor {
     appliances.schema = [
       ...(room?.air_devices?.tower
         ? [
-            picker('tower_fan', 'Tower fan · power', ['fan', 'switch']),
+            picker('tower_fan', 'Tower fan · power and speed', ['fan', 'switch']),
             picker('tower_swing', 'Swing · separate switch (optional)', 'switch'),
           ]
         : []),
