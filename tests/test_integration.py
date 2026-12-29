@@ -209,6 +209,9 @@ async def test_real_setup(tmp_path, unused_tcp_port):
                 hass.states.async_set("binary_sensor.demo_car", "on")
                 hass.states.async_set("switch.demo_relay", "off")
                 hass.states.async_set("binary_sensor.demo_closed", "on")
+                hass.states.async_set(
+                    "binary_sensor.demo_latch", "on", {"device_class": "problem"}
+                )
                 hass.states.async_set("lock.demo_door", "locked")
                 hass.states.async_set("sensor.demo_position", "68")
                 hass.states.async_set(
@@ -251,6 +254,9 @@ async def test_real_setup(tmp_path, unused_tcp_port):
                 async def door(call):
                     door_calls.append((call.service, call.data["entity_id"]))
                     hass.states.async_set("lock.demo_door", "unlocked")
+                    hass.states.async_set(
+                        "binary_sensor.demo_latch", "off", {"device_class": "problem"}
+                    )
                     await asyncio.sleep(0.5)
                     hass.states.async_set("binary_sensor.demo_closed", "off")
 

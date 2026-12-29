@@ -130,6 +130,16 @@ on_means_closed: false
 
 If the card uses the house's default clips without an `animations` list, assign the contact to `entities.gate` and the lock to `entities.gate_lock`. Set `on_means_closed` at card level if needed.
 
+### Gate latch alert
+
+If the door can close without the latch fully engaging, select **Animations → Gate → Gate latch problem**. Pick a separate `binary_sensor.*` that reports `on` for a fault. Use **Apply mapping** and save the card. Keep synchronization enabled with **Follow position** or **On / off**.
+
+When the sensor is on, **Gate latch not fully engaged** stays visible across floors, even with a closed contact. In homes with a [latch position](modeling.md#mark-the-gate-latch), a red warning triangle follows the lock in the gate and house views. Tap the triangle or the alert to inspect the sensor in Home Assistant. An `off` reading clears both. Missing, unknown or unavailable readings and a disconnected dashboard show **Gate latch sensor unavailable** without the triangle. Leave the field blank to hide both messages.
+
+The alert is read-only. **On means closed** applies only to the door contact. Changes to the latch reading dismiss a pending confirmation and never send a command. The warning appears in the card only.
+
+For YAML, add `gate_latch_problem: binary_sensor.gate_latch_problem` to the existing `id: gate` animation, substituting your sensor ID. With the default house clips and no `animations` list, use `entities.gate_latch_problem` instead.
+
 ### Smooth gate motion
 
 **Percentage sensors.** The badge shows the latest valid measurement. Confirming a toggle sends one switch command. The button is disabled while Home Assistant handles that request. The gate stays at its measured position until the sensor changes. A successful switch call says only that the request succeeded. If Home Assistant rejects the command, the card shows an error.
@@ -363,7 +373,7 @@ See the [two-entity example](../examples/animations.yaml). Omit `animations` to 
 | `controls` | Empty | Room entities, tap actions, optional names and room IDs |
 | `accent` | `"#276356"` | Six-digit hex, quoted in YAML |
 | `animations` | House defaults | Complete per-card list of clip mappings |
-| `entities` | Empty | Circuit IDs and optional `gate`, `gate_switch`, `gate_lock`, `vehicle` and `sun` mapped to HA entity IDs |
+| `entities` | Empty | Circuit IDs and optional `gate`, `gate_switch`, `gate_lock`, `gate_latch_problem`, `vehicle` and `sun` mapped to HA entity IDs |
 | `gate_open_seconds` | Clip speed | Full travel from closed to open, 0.5 to 120 seconds |
 | `gate_close_seconds` | Opening time if set, otherwise return clip speed | Full travel from open to closed, 0.5 to 120 seconds |
 | `gate_smoothing` | true | Smooth percentage updates in 3D |
@@ -412,7 +422,7 @@ Start with [examples/house.json](../examples/house.json). Supply your own files.
 }
 ```
 
-- Order floors bottom to top. Use unique IDs for floors and unique zone IDs across the whole house. Reserve `sun`, `sky`, `vehicle`, `gate`, `gate_switch` and `gate_lock`. Keep files directly inside the house folder. Filenames use letters, digits, underscores and hyphens with a single lowercase extension.
+- Order floors bottom to top. Use unique IDs for floors and unique zone IDs across the whole house. Reserve `sun`, `sky`, `vehicle`, `gate`, `gate_switch`, `gate_lock` and `gate_latch_problem`. Keep files directly inside the house folder. Filenames use letters, digits, underscores and hyphens with a single lowercase extension.
 - Use `model` for an ordinary self-contained Y-up GLB with embedded textures. No external URLs or extra compression decoders are loaded. Align X and Z origins. `elevation` adds world Y after `scale`. `camera.target` takes world XYZ, `camera.span` takes width and height in world units. Optional azimuth and elevation angles use degrees. List duplicate node names in `hide_below` to hide them when that floor becomes the background.
 - Standard GLBs use their existing materials. A zone's `at` position sets a point light in scaled world units relative to the floor elevation. Optional `radius`, `intensity` and `color` control its appearance. Some models use a specialized `bake` profile with vertex sunlight, irradiance maps, material finishes, light positions and bounds. Ordinary imports work without that optional data and have different lighting.
 - For animation, export uniquely named glTF clips with standard time bounds. The editor discovers these directly. Optionally set house defaults in `gate.clip` and `vehicle.clip`. The first pose represents closed or parked. The last represents open or away. Use non-overlapping tracks. The `seconds` field sets playback duration for house defaults. Explicit card mappings use each clip’s duration and the selected speed unless a gate travel time overrides them.

@@ -49,6 +49,22 @@ test('opening views use the signed-in account ID, then the shared default and fi
     assert.throws(() => config({ house: 'villa', user_floors: mapping }));
 });
 
+test('latch anchors require both finite positions and remain optional for older houses', () => {
+  const read = (latch) =>
+    manifest({ floors: [{ id: 'ground', model: 'site.glb', gate: { node: 'Gate', latch } }] });
+  const closed = [1, 0, 0];
+  const open = [1, 2, 0];
+  assert.equal(read().floors[0].gate.latch, undefined);
+  assert.deepEqual(read({ closed, open }).floors[0].gate.latch, { closed, open });
+  for (const latch of [
+    { open },
+    { closed },
+    { closed, open: [1, 2] },
+    { closed: [1, NaN, 0], open },
+  ])
+    assert.throws(() => read(latch), /latch points/);
+});
+
 test('exterior views retain two real floors and point the gate along its map bearing', () => {
   const floors = [
     { id: 'ground', model: 'site.glb', zones: [{ id: 'lamp' }] },

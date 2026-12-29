@@ -42,6 +42,8 @@ async function check(noGL) {
     assert.equal(await card.locator('footer button').count(), ground.zones.length);
     await shot(noGL ? 'lite' : 'ground');
     const gate = card.locator('[data-binding=gate]');
+    const alert = card.locator('.latch-alert');
+    assert.equal(await alert.isVisible(), false);
     await gate.click();
     assert.equal(await card.evaluate((c) => c.state.gate), 0);
     await card.locator('.gate-confirm').click();
@@ -142,6 +144,81 @@ async function check(noGL) {
     assert.deepEqual(await page.evaluate(() => ha.calls), [
       ['light', 'turn_on', { entity_id: 'light.test' }],
     ]);
+    // A problem is independent of both the closed contact and the lock.
+    const withLatch = structuredClone(home);
+    const [x, y, z] = ground.camera.target;
+    const closed = [x, y - (ground.elevation || 0), z];
+    withLatch.floors[0].gate.latch = { closed, open: [x, closed[1] + 1, z] };
+    await page.route('**/preview/house.json', (route) => route.fulfill({ json: withLatch }), {
+      times: 1,
+    });
+    await card.evaluate((c) => {
+      update('binary_sensor.entry', 'off');
+      update('lock.entry', 'locked');
+      update('binary_sensor.latch', 'off');
+      ha.calls = [];
+      c.setConfig({
+        ...settings,
+        entities: {
+          gate: 'binary_sensor.entry',
+          gate_lock: 'lock.entry',
+          gate_latch_problem: 'binary_sensor.latch',
+        },
+      });
+      c.addEventListener('hass-more-info', (e) => (window.details = e.detail.entityId), {
+        once: true,
+      });
+    });
+    await ready();
+    const report = (state) => page.evaluate((state) => update('binary_sensor.latch', state), state);
+    const marker = card.locator('.latch-marker');
+    assert.equal(await marker.isVisible(), false);
+    assert.equal(await alert.isVisible(), false);
+    await gate.click();
+    await report('on');
+    assert.equal(await card.locator('.gate-confirm').isVisible(), false);
+    assert.equal(await alert.innerText(), 'Gate latch not fully engaged');
+    assert.equal(await gate.innerText(), 'Closed · Unlock');
+    await marker.waitFor();
+    const centre = await marker.evaluate((el) => {
+      const a = el.getBoundingClientRect();
+      const b = el.parentElement.getBoundingClientRect();
+      return Math.hypot(
+        a.x + a.width / 2 - b.x - b.width / 2,
+        a.y + a.height / 2 - b.y - b.height / 2,
+      );
+    });
+    assert.ok(centre < 1);
+    await marker.click();
+    assert.equal(await page.evaluate(() => window.details), 'binary_sensor.latch');
+    assert.equal(await card.locator('.gate-confirm').isVisible(), false);
+    await report('unavailable');
+    assert.equal(await marker.isVisible(), false);
+    await report('on');
+    await card.evaluate((c) => {
+      window.details = null;
+      c.addEventListener('hass-more-info', (e) => (window.details = e.detail.entityId), {
+        once: true,
+      });
+    });
+    await alert.click();
+    assert.equal(await page.evaluate(() => window.details), 'binary_sensor.latch');
+    await gate.click();
+    assert.match(await card.locator('#gate-detail').innerText(), /not fully engaged/);
+    await card.locator('.gate-cancel').click();
+    await card.locator('nav button:not([data-floor^="@"])').last().click();
+    await ready();
+    assert.equal(await alert.isVisible(), true);
+    assert.equal(await marker.count(), 0);
+    await report('unavailable');
+    assert.equal(await alert.innerText(), 'Gate latch sensor unavailable');
+    await report('off');
+    assert.equal(await alert.isVisible(), false);
+    await report('on');
+    await card.evaluate((c) => c.setConfig(settings));
+    await ready();
+    assert.equal(await alert.isVisible(), false);
+    assert.deepEqual(await page.evaluate(() => ha.calls), []);
     if (noGL) {
       assert.ok(!requests.some((p) => /scene-.*js|\.glb|bake\.png/.test(p)));
       assert.equal(await card.locator('canvas').count(), 0);

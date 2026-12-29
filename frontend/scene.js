@@ -222,6 +222,19 @@ async function layer(floor, asset, sky) {
       const room = floor.rooms.find((r) => r.id === z.room);
       root.getObjectByName(z.flight.node)?.traverse((o) => stairs.set(o, room));
     }
+    // Convert the authored closed point once, before the mixer moves the
+    // gate. The same layer can later be reused in different camera views.
+    let latch;
+    if (floor.gate?.latch && floor.bindings?.some((r) => r.gate_latch_problem)) {
+      const gate = root.getObjectByName(floor.gate.node);
+      if (gate) {
+        latch = new T.Object3D();
+        latch.position.fromArray(floor.gate.latch.closed);
+        latch.position.y += floor.elevation;
+        gate.worldToLocal(latch.position);
+        gate.add(latch);
+      }
+    }
     const bindings = floor.bindings || [];
     player = createPlayer(root, animations, bindings, floor.ambient_clips);
     const road = floor.vehicle?.road && root.getObjectByName(floor.vehicle.road);
@@ -234,6 +247,7 @@ async function layer(floor, asset, sky) {
     );
     return {
       scene,
+      latch,
       cutaway,
       dispose,
       async configure(value, ext, load) {
@@ -381,6 +395,7 @@ export async function scene(
   let fly, overview, notify, ready;
   const lastProjection = new T.Matrix4(),
     lastView = new T.Matrix4();
+  const lastLatch = new T.Matrix4();
   let moved = true;
   function pose() {
     return { center: controls.target.toArray(), eye: camera.position.toArray(), zoom: camera.zoom };
@@ -580,10 +595,12 @@ export async function scene(
     initialized = true;
     if (
       moved ||
+      (current.latch && !current.latch.matrixWorld.equals(lastLatch)) ||
       !camera.projectionMatrix.equals(lastProjection) ||
       !camera.matrixWorld.equals(lastView)
     ) {
       notify?.();
+      if (current.latch) lastLatch.copy(current.latch.matrixWorld);
       lastProjection.copy(camera.projectionMatrix);
       lastView.copy(camera.matrixWorld);
       moved = false;
@@ -690,6 +707,7 @@ export async function scene(
     focus,
     fixture,
     project,
+    latchPoint: () => current.latch?.getWorldPosition(new T.Vector3()).toArray(),
     pickRoom: (e) => current.pickRoom(pointerRay(e)),
     // Older exports may only name the air devices. Resolve their position
     // once from the model, including parent transforms and the floor scale.

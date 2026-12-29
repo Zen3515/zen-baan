@@ -1,7 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Commands, lampColor } from '../frontend/commands.js';
-import { connect, normalize, motionValue } from '../frontend/animations.js';
+import {
+  connect,
+  normalize,
+  motionValue,
+  latchState,
+  gateActuator,
+} from '../frontend/animations.js';
 import { config } from '../frontend/model.js';
 const rule = {
   id: 'gate',
@@ -286,6 +292,39 @@ test('unlock accepts just one lock alongside a synchronized, read-only contact',
     { on_means_closed: 'false' },
   ])
     assert.throws(() => normalize({ ...door, ...bad }));
+});
+
+test('latch problem is a separate read-only gate input for both mapping formats', () => {
+  const home = { floors: [{ id: 'ground', gate: { clip: door.clip } }] };
+  const id = 'binary_sensor.latch';
+  const entities = { gate: door.entity, gate_lock: door.gate_lock, gate_latch_problem: id };
+  const [gate] = connect(home, config({ house: 'house', entities, on_means_closed: true }));
+  assert.equal(gate.gate_latch_problem, id);
+  assert.equal(gateActuator(gate), door.gate_lock);
+  assert.equal(gateActuator(normalize({ ...gate, gate_lock: undefined })), undefined);
+  assert.throws(() =>
+    config({ house: 'house', entities: { ...entities, gate_latch_problem: 'switch.test' } }),
+  );
+  assert.throws(() => connect(home, { entities: { gate_latch_problem: id }, animations: [gate] }));
+  for (const value of [door.entity, 'lock.front', 'sensor.problem', [id], 'binary_sensor.a,b', ''])
+    assert.throws(() => normalize({ ...door, gate_latch_problem: value }));
+  for (const patch of [{ id: 'other' }, { sync: false }, { entity: undefined }, { mode: 'loop' }])
+    assert.throws(() =>
+      normalize({ ...rule, gate_switch: undefined, gate_latch_problem: id, ...patch }),
+    );
+  const [mapping] = connect(home, { animations: [gate] });
+  const { card, states, calls } = fixture(mapping);
+  states[door.entity].state = 'on';
+  assert.equal(latchState(card.ha, id), 'unavailable');
+  assert.equal(latchState(card.ha, undefined), null);
+  for (const state of ['on', 'unknown', 'unavailable', 'off']) {
+    states[id] = sensor(id, state);
+    card.sync();
+    assert.equal(latchState(card.ha, id), state === 'unknown' ? 'unavailable' : state);
+    assert.equal(card.gate, 0);
+  }
+  assert.equal(latchState({ ...card.ha, connected: false }, id), 'unavailable');
+  assert.deepEqual(calls, []);
 });
 
 test('confirmed unlock waits for the contact, then manual closing sends nothing', async () => {

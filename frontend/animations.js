@@ -20,6 +20,16 @@ export const positionGate = (rule) =>
   rule.sync &&
   /^(sensor|cover)\./.test(rule.entity || '');
 export const gateActuator = (rule) => rule.gate_lock || rule.gate_switch;
+// The latch reports a fault independently of the contact and the actuator.
+export function latchState(ha, id) {
+  if (!id) return null;
+  const state = ha.states[id]?.state;
+  return ha.connected !== false && (state === 'on' || state === 'off') ? state : 'unavailable';
+}
+export const latchWarnings = {
+  on: 'Gate latch not fully engaged',
+  unavailable: 'Gate latch sensor unavailable',
+};
 export const motionKey = (id) => (['gate', 'vehicle'].includes(id) ? id : '@' + id);
 export const controlAllowed = (entity) =>
   /^(cover|light|switch|fan|input_boolean)\.[a-z0-9_]+$/.test(entity || '');
@@ -75,6 +85,18 @@ export function normalize(rule) {
       typeof r.on_means_closed !== 'boolean')
   )
     throw Error('Use On means closed only for a binary gate sensor.');
+  if (r.gate_latch_problem != null) {
+    if (
+      r.id !== 'gate' ||
+      !r.sync ||
+      !r.entity ||
+      !['binary', 'position'].includes(r.mode) ||
+      typeof r.gate_latch_problem !== 'string' ||
+      !/^binary_sensor\.[a-z0-9_]+$/.test(r.gate_latch_problem) ||
+      r.gate_latch_problem === r.entity
+    )
+      throw Error('Choose a separate binary latch problem sensor for a synchronized gate.');
+  }
   if (r.gate_lock != null) {
     if (r.gate_switch != null) throw Error('Choose either a gate switch or an unlock-only lock.');
     if (
@@ -115,6 +137,8 @@ export function normalize(rule) {
 export function rulesFor(home, cfg) {
   if (cfg.animations !== undefined) {
     if (!Array.isArray(cfg.animations)) throw Error('Animations must be a list.');
+    if (cfg.entities?.gate_latch_problem)
+      throw Error('Put gate_latch_problem on the gate mapping in animations.');
     if (
       cfg.entities?.gate_lock ||
       (cfg.entities?.gate_switch && cfg.animations.some((r) => r?.gate_lock))
@@ -149,6 +173,9 @@ export function rulesFor(home, cfg) {
             : {}),
           ...(id === 'gate' && cfg.on_means_closed != null
             ? { on_means_closed: cfg.on_means_closed }
+            : {}),
+          ...(id === 'gate' && cfg.entities?.gate_latch_problem
+            ? { gate_latch_problem: cfg.entities.gate_latch_problem }
             : {}),
           ...(id === 'gate' && gateActuator(cfg.entities || {})
             ? {

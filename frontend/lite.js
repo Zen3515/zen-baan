@@ -30,6 +30,29 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
     return el;
   };
   const base = img();
+  const site = floor.base || floor;
+  const latch = floor.bindings?.some((r) => r.gate_latch_problem) && site.gate?.latch;
+  // Use the pose of the actual poster. An open variant may be missing or
+  // still loading after a contact change.
+  const opened =
+    latch &&
+    new Set([
+      ...Object.values(floor.gate?.open || {}),
+      ...Object.values(floor.gate?.open_away || {}),
+      ...[...Object.entries(floor.variants || {}), ...Object.entries(floor.panels || {})]
+        .filter(([k]) => k.endsWith('-open'))
+        .map(([, v]) => v),
+    ]);
+  let displayed;
+  function show(name, src) {
+    if (latch)
+      base.onload = () => {
+        if (disposed) return;
+        displayed = name;
+        notify?.();
+      };
+    base.src = src;
+  }
   function imageFor({ sky, vehicle, gate, ':panels': panels }) {
     const away = vehicle >= 0.5;
     if (floor.exterior) {
@@ -141,12 +164,12 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
   try {
     current = imageFor(initialState);
     try {
-      base.src = await load(current);
+      show(current, await load(current));
       await base.decode();
     } catch (err) {
       if (current === floor.image || disposed) throw err;
       current = floor.image;
-      base.src = await load(current);
+      show(current, await load(current));
       await base.decode();
     }
     for (const item of [
@@ -188,6 +211,11 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
   return {
     dispose,
     project: floor.camera ? project : null,
+    latchPoint() {
+      if (!latch || !displayed) return;
+      const [x, y, z] = opened.has(displayed) ? latch.open : latch.closed;
+      return [x, y + site.elevation, z];
+    },
     pickVehicle(e, available) {
       if (!floor.camera) return;
       const rect = stage.getBoundingClientRect();
@@ -272,7 +300,7 @@ export async function lite(stage, floor, asset, toggle, initialState = {}) {
         current = name;
         load(name).then(
           (src) => {
-            if (!disposed && name === current) base.src = src;
+            if (!disposed && name === current) show(name, src);
           },
           () => {
             if (!disposed && current === name) current = floor.image;

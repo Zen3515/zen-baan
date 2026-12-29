@@ -577,11 +577,19 @@ try {
   await unlock.getByRole('textbox').fill('lock.demo_door');
   await unlock.getByRole('option', { name: /demo door|lock\.demo_door/i }).click();
   await relay.waitFor({ state: 'hidden' });
+  const latch = editor.locator('#gate-latch');
+  await latch.locator('ha-entity-picker').click();
+  await latch.getByRole('textbox').fill('binary_sensor.demo_latch');
+  await latch.getByRole('option', { name: /demo latch|binary_sensor\.demo_latch/i }).click();
+  await editor.locator('#latch-help').filter({ hasText: 'Gate latch not fully engaged' }).waitFor();
   await editor.locator('#save').click();
   await page.waitForFunction(() => window.zenTest.view && window.zenTest.state.gate === 0);
   const door = await page.evaluate(() => savedConfig.animations.find((r) => r.id === 'gate'));
   assert.equal(door.gate_switch, undefined);
   assert.equal(door.gate_lock, 'lock.demo_door');
+  assert.equal(door.gate_latch_problem, 'binary_sensor.demo_latch');
+  const latchAlert = page.locator('zen-baan-card .latch-alert');
+  assert.equal(await latchAlert.innerText(), 'Gate latch not fully engaged');
   assert.equal(door.on_means_closed, true);
   assert.equal(door.invert_position, undefined);
   assert.equal(await gate.textContent(), 'Closed · Unlock');
@@ -596,6 +604,7 @@ try {
   });
   assert.deepEqual(waiting, [true, 0, 'Closed · Waiting…']);
   await page.waitForFunction(() => window.zenTest.state.gate === 1);
+  assert.equal(await latchAlert.isVisible(), false);
   assert.equal(await gate.textContent(), 'Open');
   assert.equal(await gate.isDisabled(), true);
   await gate.evaluate((el) => el.click());

@@ -86,7 +86,9 @@ button:active:not(:disabled) {
   transform: scale(0.97);
 }
 @media (hover: hover) {
-  button:hover:not(:disabled):not([aria-pressed='true']):not([aria-checked='true']) {
+  button:hover:not(:disabled, .latch-alert, .latch-marker):not([aria-pressed='true']):not(
+      [aria-checked='true']
+    ) {
     background: var(--line);
   }
 }
@@ -875,6 +877,64 @@ footer {
   mask: var(--mask, linear-gradient(transparent, transparent)) center/100% 100%;
   mix-blend-mode: screen;
 }
+.latch-marker {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  border-radius: 50%;
+}
+.latch-marker svg {
+  width: 32px;
+  height: 32px;
+  fill: #e0192b;
+  stroke: white;
+  stroke-width: 1.7;
+  filter: drop-shadow(0 2px 2px #21060b85);
+}
+.compact .latch-marker svg {
+  width: 27px;
+  height: 27px;
+}
+.latch-marker:is(:hover, :focus-visible) svg {
+  fill: #be0017;
+  transform: scale(1.1);
+}
+.latch-alert {
+  margin: 9px auto 0;
+  max-width: calc(100% - 24px);
+  padding: 6px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #ffeadb;
+  color: #93380f;
+  border: 1px solid #d062302f;
+  border-radius: 12px;
+  display: flex;
+}
+:host([data-dark]) .latch-alert,
+ha-card[data-sky='night'] .latch-alert {
+  color: #ffe3c3;
+  background: #562f21;
+}
+ha-card .latch-alert[data-state='unavailable'] {
+  background: var(--line);
+  color: var(--ink);
+  border-color: var(--line);
+  opacity: 1;
+}
+.latch-alert:not(:disabled)::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 3px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.latch-alert:hover:not(:disabled) {
+  text-decoration: underline;
+}
 .motion .gate-command {
   background: var(--panel);
   color: var(--ink);
@@ -1293,6 +1353,7 @@ footer [data-appliance='stove'][data-power='on'] svg {
   cursor: pointer;
 }
 .inspecting .rooms,
+.inspecting .latch-marker,
 .inspecting .focusbar,
 .inspecting .camera,
 .inspecting .motion,

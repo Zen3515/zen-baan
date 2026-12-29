@@ -2,7 +2,7 @@ import { deskEntity, deskStatus } from './desk.js';
 import { AirDevices } from './air-devices.js';
 import { WaterPumps } from './water-pump.js';
 import { Commands, lampColor } from './commands.js';
-import { lightDetails, powerState } from './devices.js';
+import { lightDetails, moreInfo, powerState } from './devices.js';
 import { AppliancePanel } from './appliances.js';
 import { Rooms } from './rooms.js';
 import {
@@ -30,6 +30,8 @@ import {
   describeMotion,
   gateSeconds,
   gateActuator,
+  latchState,
+  latchWarnings,
 } from './animations.js';
 import './editor.js';
 
@@ -79,6 +81,10 @@ class ZenBaan extends HTMLElement {
     this.commands = new Commands(this);
     this.air = new AirDevices(this);
     this.pumps = new WaterPumps(this);
+    this.latchAlert = this.el('.latch-alert');
+    this.latchAlert.onclick = () => {
+      if (this.latchID && this.ha.states[this.latchID]) moreInfo(this, this.latchID);
+    };
     this.prompt = this.el('.gate-prompt');
     this.el('.gate-cancel').onclick = () => this.dismissGate();
     this.el('.gate-confirm').onclick = () => this.confirmGate();
@@ -296,6 +302,8 @@ class ZenBaan extends HTMLElement {
     this.blobs.clear();
     clearTimeout(this.noticeTimer);
     this.el('.notice').hidden = true;
+    this.latchID = null;
+    this.latchAlert.hidden = true;
     this.el('nav').replaceChildren();
     this.el('small').textContent = '';
     this.showSettings(false);
@@ -314,6 +322,7 @@ class ZenBaan extends HTMLElement {
     this.view = null;
     delete this.ui.dataset.quality;
     this.stage.replaceChildren();
+    this.latchMarker = null;
     cancelAnimationFrame(this.anim);
     if (this.motion) {
       this.local.gate = 0;
@@ -336,6 +345,7 @@ class ZenBaan extends HTMLElement {
       const home = manifest(await response.json());
       if (run.signal.aborted) return;
       this.rules = connect(home, this.cfg);
+      this.latchID = this.rules.find((r) => r.id === 'gate')?.gate_latch_problem;
       this.views = viewsFor(home);
       const first = openingView(home, this.views, this.cfg, this.viewerId);
       this.home = home;
@@ -560,11 +570,24 @@ class ZenBaan extends HTMLElement {
         }
       }
       if (f.exterior) this.exteriorTools(f, mode);
+      if (
+        loaded.project &&
+        (f.base || f).gate?.latch &&
+        f.bindings.some((r) => r.gate_latch_problem)
+      ) {
+        this.latchMarker = control('warning', latchWarnings.on, this.latchAlert.onclick);
+        this.latchMarker.className = 'latch-marker';
+        this.latchMarker.hidden = true;
+        this.stage.append(this.latchMarker);
+      }
       if (!f.exterior || f.vehicles?.length) this.rooms = new Rooms(this);
       this.visibility();
       this.sync();
       loaded.listen(
-        () => this.rooms?.place(),
+        () => {
+          this.placeLatch();
+          this.rooms?.place();
+        },
         () => {
           const copy = this.still;
           if (!copy) return;
@@ -756,9 +779,13 @@ class ZenBaan extends HTMLElement {
               ' open. The switch may open, close or stop it.';
       this.el('.gate-confirm').textContent = action + ' gate';
     }
+    const latch = latchState(this.ha, rule.gate_latch_problem);
+    if (latchWarnings[latch])
+      this.el('#gate-detail').textContent += ' ' + latchWarnings[latch] + '.';
     this.gateRequest = {
       rule,
       position,
+      latch,
       actuatorState: this.ha.states[actuator]?.state,
       timer: setTimeout(() => this.dismissGate(), 30000),
     };
@@ -772,11 +799,12 @@ class ZenBaan extends HTMLElement {
     this.prompt.close();
   }
   gateUnchanged() {
-    const { rule, position, actuatorState } = this.gateRequest;
+    const { rule, position, actuatorState, latch } = this.gateRequest;
     const actuator = gateActuator(rule);
     return (
       !this.motion &&
       this.status.has(rule) &&
+      latchState(this.ha, rule.gate_latch_problem) === latch &&
       (actuator
         ? this.commands.gateReady(rule) &&
           motionValue(rule, this.ha.states[rule.entity]) === position &&
@@ -857,7 +885,7 @@ class ZenBaan extends HTMLElement {
       ...Object.values(ids),
       sun,
       ...tracked,
-      ...this.rules.map(gateActuator).filter(Boolean),
+      ...[...this.rules.map(gateActuator), this.latchID].filter(Boolean),
       ...Object.values(this.cfg.light_modes),
       ...[this.cfg.sunrise_entity, this.cfg.sunset_entity].filter(Boolean),
       ...[
@@ -935,6 +963,7 @@ class ZenBaan extends HTMLElement {
           : this.floor.exterior
             ? 'Whole house'
             : this.floor.name || this.floor.id;
+    this.updateLatch();
     this.updateMotion(next);
     this.clock();
     this.pumps.refresh();
@@ -949,6 +978,33 @@ class ZenBaan extends HTMLElement {
       this.sun.dataset.sky = sky;
     }
     this.sun.title = 'Lighting · ' + sky;
+  }
+  updateLatch() {
+    // Keep the alert visible even when the gate's floor or controls are hidden.
+    const latch = latchState(this.ha, this.latchID);
+    const warning = latchWarnings[latch];
+    const alert = this.latchAlert;
+    if (warning) {
+      alert.dataset.state = latch;
+      alert.disabled = !this.ha.states[this.latchID] || this.ha.connected === false;
+      alert.title = alert.disabled ? warning : 'View latch sensor details';
+      if (alert.lastChild.textContent !== warning) alert.lastChild.textContent = warning;
+    }
+    alert.hidden = !warning;
+    this.placeLatch();
+  }
+  placeLatch() {
+    const marker = this.latchMarker;
+    if (!marker) return;
+    const point = latchState(this.ha, this.latchID) === 'on' && this.view.latchPoint();
+    if (!point) {
+      marker.hidden = true;
+      return;
+    }
+    const [x, y] = this.view.project(point);
+    marker.hidden = x < 0 || y < 0 || x > this.stage.clientWidth || y > this.stage.clientHeight;
+    if (!marker.hidden)
+      marker.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%)`;
   }
   updateMotion(next) {
     if (this.gateRequest && !this.gateUnchanged()) {

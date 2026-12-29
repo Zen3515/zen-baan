@@ -73,6 +73,7 @@ class Editor extends HTMLElement {
       delete entities.gate;
       delete entities.gate_switch;
       delete entities.gate_lock;
+      delete entities.gate_latch_problem;
       delete entities.vehicle;
       const next = { ...this.raw, entities, animations: rules };
       delete next.gate_timeout;

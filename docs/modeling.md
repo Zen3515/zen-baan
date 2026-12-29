@@ -108,6 +108,16 @@ Studio recognizes the prefixes below. For an existing object you can instead sel
 
 **Current Studio limits.** Use one TV and one stove marker per room and one primary gate and vehicle per house. For a second TV or stove, model distinct, non-overlapping areas. For an additional animated gate use a named Action and an **Object** mapping. That mapping does not include the primary gate's confirmation and sensor workflow. Studio reports duplicate dedicated slots during validation.
 
+### Mark the gate latch
+
+To show the [latch warning](card.md#gate-latch-alert) at the lock, add `latch` inside the gate floor’s existing `gate` object in the exported `house.json`. Use the centre of the lock at each end of the animation. Supply floor coordinates in metres as `[x, y, z]` with Y up, before adding the floor elevation.
+
+```json
+{ "latch": { "closed": [1.2, 0.1, 0.05], "open": [1.2, 2.0, 0.05] } }
+```
+
+Replace the sample points with your own. The 3D card attaches the closed point to `gate.node` in its initial pose and follows the animation. Lite uses the corresponding point for the displayed image and needs the exported camera. Houses without latch coordinates still show the text warning.
+
 ### Animate a gate
 
 Select the gate panel or a parent Empty holding its parts. At frame 1 put it in the closed position and keyframe **Location**. At frame 49 slide it open and keyframe **Location** again. At 24 fps that is two seconds. Name the Action `Front_Open` in the Action Editor. Select the gate root and choose **Gate → Action → Front_Open** in the sidebar. Scrub the timeline, return to the first frame and export. The card can play the clip backward to close. Test locally before assigning a physical control. See [animation mappings](card.md#edit-animations-visually).

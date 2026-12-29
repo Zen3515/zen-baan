@@ -8,6 +8,8 @@ import {
   speeds,
   gateSeconds,
   gateTimeout,
+  latchState,
+  latchWarnings,
   positionGate,
   controlAllowed,
   motionValue,
@@ -64,6 +66,8 @@ const markup = `
       <ha-form id="gate-relay"></ha-form>
       <ha-form id="gate-unlock" hidden></ha-form>
       <small id="gate-help"></small>
+      <ha-form id="gate-latch" hidden></ha-form>
+      <small id="latch-help" hidden></small>
       <label>Sensor timeout (seconds)<input type="number" min="3" max="180" step="1" placeholder="15" id="gate-timeout"></label>
       <small id="timeout-help" hidden></small>
       <label><input type="checkbox" id="gate-invert">100% means closed</label>
@@ -184,6 +188,16 @@ export class AnimationEditor {
       this.unlock.data = this.lockID ? { gate_lock: this.lockID } : {};
       this.changed();
     });
+    this.latch = this.el('gate-latch');
+    this.latch.schema = [
+      { name: 'gate_latch_problem', selector: { entity: { domain: 'binary_sensor' } } },
+    ];
+    this.latch.computeLabel = () => 'Gate latch problem (optional)';
+    this.latch.addEventListener('value-changed', (e) => {
+      e.stopPropagation();
+      this.setLatch(e.detail.value.gate_latch_problem);
+      this.changed();
+    });
     for (const id of ['gate-timeout', 'gate-open', 'gate-close'])
       this.el(id).oninput = () => this.changed();
   }
@@ -192,7 +206,12 @@ export class AnimationEditor {
     this.picker.hass = ha;
     this.command.hass = ha;
     this.unlock.hass = ha;
+    this.latch.hass = ha;
     if (this.opened && !this.el('fields').hidden) this.liveLabel();
+  }
+  setLatch(id) {
+    this.latchID = id || '';
+    this.latch.data = id ? { gate_latch_problem: id } : {};
   }
   setEntity(id) {
     this.entity = id || '';
@@ -312,6 +331,7 @@ export class AnimationEditor {
     this.command.data = this.switchID ? { gate_switch: this.switchID } : {};
     this.lockID = rule.gate_lock || '';
     this.unlock.data = this.lockID ? { gate_lock: this.lockID } : {};
+    this.setLatch(rule.gate_latch_problem);
     el('gate-contact-invert').checked = !!rule.on_means_closed;
     el('gate-invert').checked = !!rule.invert_position;
     el('gate-timeout').value = rule.gate_timeout ?? '';
@@ -373,6 +393,9 @@ export class AnimationEditor {
       el('gate-contact-invert').checked
         ? { on_means_closed: true }
         : {}),
+      ...(role === 'gate' && this.latchID && el('sync').checked
+        ? { gate_latch_problem: this.latchID }
+        : {}),
       ...(role === 'gate' && (this.switchID || this.lockID) && el('sync').checked
         ? {
             ...(this.switchID ? { gate_switch: this.switchID } : {}),
@@ -412,6 +435,8 @@ export class AnimationEditor {
     el('gate-contact-invert').parentElement.hidden = !contact;
     this.command.hidden = !!this.lockID;
     this.unlock.hidden = !this.lockID && (!contact || !!this.switchID);
+    this.latch.hidden = el('latch-help').hidden =
+      !this.latchID && (!this.entity || el('gate-travel').hidden);
     el('gate-help').textContent = this.lockID
       ? 'Only the sensor moves the door. Confirm to unlock once. Close and lock by hand.'
       : this.switchID
@@ -454,6 +479,11 @@ export class AnimationEditor {
   }
   liveLabel() {
     const el = this.el;
+    const latch = latchState(this.ha, this.latchID);
+    const help = latch
+      ? latchWarnings[latch] || 'No latch problem reported'
+      : 'Use a separate sensor that turns on when the latch fails to engage. The alert appears on every floor.';
+    if (el('latch-help').textContent !== help) el('latch-help').textContent = help;
     let text = 'Preview only. Link an entity to follow its state.';
     if (this.entity && !el('sync').checked) text = 'Preview only. Synchronization is off.';
     if (this.entity && el('sync').checked) {

@@ -66,6 +66,8 @@ export function config(raw) {
       'Invalid entity for ' + key,
     );
     if (key === 'gate_lock') check(value.startsWith('lock.'), 'Choose a lock for gate_lock.');
+    else if (key === 'gate_latch_problem')
+      check(value.startsWith('binary_sensor.'), 'Choose a binary sensor for gate_latch_problem.');
     else if (!['gate', 'vehicle', 'sun'].includes(key))
       check(
         /^(light|switch|input_boolean)\./.test(value),
@@ -289,7 +291,15 @@ export function manifest(data) {
   check(Array.isArray(data?.floors) && data.floors.length, 'The house needs at least one floor.');
   const roomIds = new Set();
   const ids = new Set(),
-    zones = new Set(['gate', 'gate_switch', 'gate_lock', 'vehicle', 'sun', 'sky']);
+    zones = new Set([
+      'gate',
+      'gate_switch',
+      'gate_lock',
+      'gate_latch_problem',
+      'vehicle',
+      'sun',
+      'sky',
+    ]);
   let vehicles = 0;
   const floors = data.floors.map((raw, i) => {
     const f = { elevation: i * 3, scale: 1, zones: [], rooms: [], ...raw };
@@ -397,6 +407,11 @@ export function manifest(data) {
           f.camera.span.every((n) => Number.isFinite(n) && n > 0),
         'Invalid camera for ' + f.id,
       );
+    if (f.gate?.latch != null)
+      check(
+        point(f.gate.latch.closed) && point(f.gate.latch.open),
+        'Expected closed and open latch points for ' + f.id,
+      );
     if (f.vehicle) vehicles++;
     for (const item of [f.gate, f.vehicle])
       if (item?.seconds !== undefined)
@@ -467,7 +482,7 @@ export function manifest(data) {
     for (const z of f.zones) {
       check(
         typeof z.id === 'string' && id.test(z.id || '') && !zones.has(z.id),
-        'Use unique zone IDs. Reserved IDs are gate, gate_switch, gate_lock, vehicle, sky and sun.',
+        'Use unique zone IDs. Reserved IDs are gate, gate_switch, gate_lock, gate_latch_problem, vehicle, sky and sun.',
       );
       zones.add(z.id);
       if (z.flight != null)
