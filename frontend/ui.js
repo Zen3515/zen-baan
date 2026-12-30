@@ -47,6 +47,7 @@ const paths = {
   bulb: 'M9 17v-2a6 6 0 1 1 6 0v2H9M10 21h4M12 17v-5',
   car: 'M4 11l2-6h12l2 6 2 2v5H2v-5l2-2h16M5 14h2m10 0h2M4 18v2m16-2v2',
   gate: 'M3 21V4h3v17m12 0V4h3v17M6 7h12M6 18h12M10 7v11m4-11v11',
+  unavailable: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M5.6 18.4 18.4 5.6',
   warning: 'M10.3 4.1a2 2 0 0 1 3.4 0l8 13.6a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3v.1',
   play: 'M6 4v16l13-8z',
   pause: 'M8 5v14M16 5v14',
@@ -77,7 +78,7 @@ export const shell = `
     <aside><div class="solar" hidden><span></span>${icon('steps')}<i></i></div></aside>
   </header>
   <div role="alert" aria-atomic="true">
-    <button class="latch-alert" type="button" hidden>${icon('warning')}<span></span></button>
+    <button class="latch-alert" type="button" hidden>${icon('warning')}${icon('unavailable')}<span></span></button>
   </div>
   <main>
     <div class="stage"></div>

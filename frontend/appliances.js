@@ -2,6 +2,10 @@ import { getAsset } from './model.js';
 import { control, icon } from './ui.js';
 import { moreInfo, powerState } from './devices.js';
 
+// A disconnected dashboard still has the last entity values in memory.
+// Show linked appliances as unavailable until the connection returns.
+export const applianceStates = (ha) => (ha.connected === false ? {} : ha.states);
+
 const kinds = ['stove', 'dishwasher', 'washer'];
 export const deviceTitle = (kind, r) =>
   ({
@@ -301,7 +305,11 @@ export class AppliancePanel {
   updateRow(row) {
     const { fields, k, id, label } = row,
       c = this.card;
-    const { power, reading, status, stage, left } = applianceState(c.ha.states, fields, k);
+    const { power, reading, status, stage, left } = applianceState(
+      applianceStates(c.ha),
+      fields,
+      k,
+    );
     const wait = this.waiting.get(id);
     if (wait && power === wait.desired) {
       clearTimeout(wait.timer);
@@ -344,7 +352,7 @@ export class AppliancePanel {
   }
   change(row) {
     const c = this.card,
-      state = c.ha.states[row.id];
+      state = applianceStates(c.ha)[row.id];
     if (!this.dialog.open || !this.rows.includes(row) || this.waiting.has(row.id)) return;
     const power = powerState(state);
     if (power == null) return;
@@ -385,7 +393,7 @@ export class AppliancePanel {
       /^(switch|input_boolean)\.[a-z0-9_]+$/.test(id) &&
       (original === 'on' || original === 'off') &&
       c.cfg.devices[row.room.id]?.[row.k] === id &&
-      c.ha.states[id]?.state === original
+      applianceStates(c.ha)[id]?.state === original
     );
   }
   async send() {

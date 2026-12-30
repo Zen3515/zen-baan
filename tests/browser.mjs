@@ -148,6 +148,12 @@ async function check(noGL) {
     const withLatch = structuredClone(home);
     const [x, y, z] = ground.camera.target;
     const closed = [x, y - (ground.elevation || 0), z];
+    withLatch.floors[0].rooms.push({
+      id: 'screen_test',
+      bounds: [x - 1, z - 1, x + 1, z + 1],
+      fixtures: { tv: closed },
+      surfaces: { tv: [1, 0.5, 0] },
+    });
     withLatch.floors[0].gate.latch = { closed, open: [x, closed[1] + 1, z] };
     await page.route('**/preview/house.json', (route) => route.fulfill({ json: withLatch }), {
       times: 1,
@@ -156,6 +162,8 @@ async function check(noGL) {
       update('binary_sensor.entry', 'off');
       update('lock.entry', 'locked');
       update('binary_sensor.latch', 'off');
+      update('media_player.screen', 'playing');
+      ha.themes = { darkMode: true };
       ha.calls = [];
       c.setConfig({
         ...settings,
@@ -164,6 +172,7 @@ async function check(noGL) {
           gate_lock: 'lock.entry',
           gate_latch_problem: 'binary_sensor.latch',
         },
+        devices: { screen_test: { tv: 'media_player.screen' } },
       });
       c.addEventListener('hass-more-info', (e) => (window.details = e.detail.entityId), {
         once: true,
@@ -192,8 +201,51 @@ async function check(noGL) {
     await marker.click();
     assert.equal(await page.evaluate(() => window.details), 'binary_sensor.latch');
     assert.equal(await card.locator('.gate-confirm').isVisible(), false);
-    await report('unavailable');
+    // A missing reading must never inherit the active colour or screen glow.
+    const tvPin = card.locator('.appliance-pin[data-appliance=tv]');
+    const screen = () => card.evaluate((c) => c.state[':device:screen_test:tv']);
+    const background = (el) => el.evaluate((b) => getComputedStyle(b).backgroundColor);
+    const warningColor = await background(alert);
+    assert.equal(await screen(), true);
+    await card.evaluate((c) => {
+      ha.connected = false;
+      c.hass = ha;
+    });
     assert.equal(await marker.isVisible(), false);
+    assert.equal(await screen(), null);
+    assert.equal(await tvPin.getAttribute('data-power'), 'unknown');
+    assert.equal(
+      await card.locator('footer [data-appliance=tv]').getAttribute('data-power'),
+      'unknown',
+    );
+    await page.waitForTimeout(250);
+    assert.notEqual(await background(alert), warningColor);
+    assert.equal(await background(tvPin), await background(alert));
+    await card.evaluate((c) => {
+      ha.connected = true;
+      c.hass = ha;
+    });
+    assert.equal(await screen(), true);
+    assert.equal(await marker.isVisible(), true);
+    await card.evaluate((c) => {
+      ha.states['binary_sensor.latch'].state = 'unavailable';
+      ha.states['media_player.screen'].state = 'unknown';
+      c.hass = ha;
+    });
+    assert.equal(await marker.isVisible(), false);
+    assert.equal(await screen(), null);
+    assert.equal(await alert.innerText(), 'Gate latch sensor unavailable');
+    await card.locator('.room-picker').selectOption('screen_test');
+    const screenButton = card.locator('.room-dock [data-appliance=tv]');
+    assert.equal(await screenButton.locator('.reading').innerText(), 'N/A');
+    assert.match(await screenButton.getAttribute('aria-label'), /Unavailable/);
+    if (noGL) assert.equal(await card.locator('.surface.tv:visible').count(), 0);
+    await page.evaluate(() => update('media_player.screen', 'off'));
+    assert.equal(await screenButton.getAttribute('data-power'), 'off');
+    assert.equal(await screenButton.locator('.reading').textContent(), '');
+    await page.evaluate(() => update('media_player.screen', 'playing'));
+    assert.equal(await screenButton.getAttribute('data-power'), 'on');
+    await card.locator('[aria-label="All rooms"]').click();
     await report('on');
     await card.evaluate((c) => {
       window.details = null;

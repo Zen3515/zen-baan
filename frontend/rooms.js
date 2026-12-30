@@ -3,7 +3,7 @@ import { airNames, hasAir } from './air-devices.js';
 import { floorLights, actionsFor, clamp, stoveLocations } from './model.js';
 import { Fleet, hold, lightDetails, moreInfo, powerState } from './devices.js';
 import { control, icon } from './ui.js';
-import { applianceState, deviceTitle } from './appliances.js';
+import { applianceState, applianceStates, deviceTitle } from './appliances.js';
 import { CameraViewer } from './cameras.js';
 
 function element(tag, cls, text) {
@@ -702,9 +702,10 @@ export class Rooms {
       return this.filter();
     if (this.desk?.dialog.open) this.desk.paint();
     const { state, ha, buttons } = this.card;
+    const devices = applianceStates(ha);
     this.fleet.sync();
     for (const { entity, room, badge } of this.stoves) {
-      const s = ha.states[entity],
+      const s = devices[entity],
         on = powerState(s),
         unit = s?.attributes?.unit_of_measurement;
       const reading =
@@ -759,16 +760,16 @@ export class Rooms {
           this.card.pumps.paint(n);
           continue;
         }
-        const s = ha.states[entity];
+        const s = (n.item.kind ? devices : ha.states)[entity];
         if (n.item.kind) {
           const status = entity
             ? powerState(s)
             : !!state[':device:' + n.item.roomId + ':' + n.item.kind];
           if (n.surface) n.surface.hidden = !status;
-          const text = status == null ? 'Unknown' : status ? 'On' : 'Off';
+          const text = status == null ? 'Unavailable' : status ? 'On' : 'Off';
           const machine = ['washer', 'dishwasher'].includes(n.item.kind);
           const detail = machine
-            ? applianceState(ha.states, this.card.cfg.devices[n.item.roomId], n.item.kind)
+            ? applianceState(devices, this.card.cfg.devices[n.item.roomId], n.item.kind)
             : null;
           const volume = s?.attributes?.volume_level;
           const audio =
@@ -780,8 +781,9 @@ export class Rooms {
                 ? Math.round(volume * 100) + '%'
                 : '');
           const title = label + ' · ' + (audio || detail?.summary || text);
-          if (n.item.kind === 'soundbar') {
-            value.textContent = audio || text;
+          if (n.item.kind === 'soundbar' || n.item.kind === 'tv') {
+            value.textContent =
+              status == null ? 'N/A' : n.item.kind === 'soundbar' ? audio || text : '';
             if (docked) docked.value.textContent = value.textContent;
           }
           // The dock has space for cycle details. Keep the map label short.
@@ -792,8 +794,9 @@ export class Rooms {
             induction: 'Hob',
             stove: 'Stove',
           };
-          n.caption.textContent = (n.fixture && short[n.item.symbol]) || title;
-          if (docked) docked.caption.textContent = n.item.kind === 'soundbar' ? 'Soundbar' : title;
+          const caption = value.textContent ? label : title;
+          n.caption.textContent = (n.fixture && short[n.item.symbol]) || caption;
+          if (docked) docked.caption.textContent = caption;
           for (const b of [btn, docked?.btn, footer, n.pin])
             if (b) {
               b.dataset.power = status == null ? 'unknown' : status ? 'on' : 'off';

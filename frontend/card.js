@@ -3,7 +3,7 @@ import { AirDevices } from './air-devices.js';
 import { WaterPumps } from './water-pump.js';
 import { Commands, lampColor } from './commands.js';
 import { lightDetails, moreInfo, powerState } from './devices.js';
-import { AppliancePanel } from './appliances.js';
+import { AppliancePanel, applianceStates } from './appliances.js';
 import { Rooms } from './rooms.js';
 import {
   floorLights,
@@ -256,7 +256,6 @@ class ZenBaan extends HTMLElement {
     const userId = hass.user?.id;
     if (this.home && userId !== this.viewerId) this.stop();
     this.viewerId = userId;
-    const connectionChanged = this.ha?.connected !== hass.connected;
     this.ha = hass;
     this.theme();
     if (!this.home) {
@@ -264,7 +263,11 @@ class ZenBaan extends HTMLElement {
       return;
     }
     this.rooms?.cameras.refresh();
-    if (connectionChanged || this.watch.some(([id, prev]) => hass.states[id] !== prev)) this.sync();
+    if (
+      this.watchedConnection !== hass.connected ||
+      this.watch.some(([id, prev, state]) => hass.states[id] !== prev || prev?.state !== state)
+    )
+      this.sync();
   }
   connectedCallback() {
     window.addEventListener('resize', this.sizeToView);
@@ -881,6 +884,8 @@ class ZenBaan extends HTMLElement {
     const ids = this.cfg.entities;
     const sun = ids.sun || 'sun.sun';
     const tracked = this.rules.filter((r) => r.sync && r.entity).map((r) => r.entity);
+    // Some dashboards reuse the same hass or entity object across updates.
+    this.watchedConnection = this.ha.connected;
     this.watch = [
       ...Object.values(ids),
       sun,
@@ -894,7 +899,7 @@ class ZenBaan extends HTMLElement {
         ...Object.values(this.cfg.vehicle_sensors),
       ].flatMap(Object.values),
       ...this.cfg.controls.map((c) => c.entity),
-    ].map((id) => [id, this.ha.states[id]]);
+    ].map((id) => [id, this.ha.states[id], this.ha.states[id]?.state]);
     const next = solarLighting(
       this.cfg.lighting,
       solarSource(this.cfg, this.ha.states),
@@ -912,10 +917,11 @@ class ZenBaan extends HTMLElement {
         next[key] = height;
       }
     }
+    const devices = applianceStates(this.ha);
     for (const [room, d] of Object.entries(this.cfg.devices)) {
       for (const kind of ['stove', 'tv', 'soundbar', 'washer', 'dishwasher']) {
         const id = d[kind] || (kind === 'tv' && d.media_player);
-        if (id) next[':device:' + room + ':' + kind] = powerState(this.ha.states[id]);
+        if (id) next[':device:' + room + ':' + kind] = powerState(devices[id]);
       }
     }
     for (const rule of this.rules) {

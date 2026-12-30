@@ -1,7 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applianceState, timeLeft } from '../frontend/appliances.js';
+import { applianceState, applianceStates, timeLeft } from '../frontend/appliances.js';
 import { config } from '../frontend/model.js';
+
+test('disconnection clears cached power and cycle data until HA reconnects', () => {
+  const ha = { states: { relay: { state: 'on' }, phase: { state: 'washing' } } };
+  const fields = { washer: 'relay', washer_cycle: 'phase' };
+  const read = () => applianceState(applianceStates(ha), fields, 'washer');
+  assert.equal(read().summary, 'Washing');
+  ha.connected = false;
+  assert.equal(read().power, null);
+  assert.equal(read().summary, 'Unavailable');
+  ha.connected = true;
+  assert.equal(read().power, true);
+  assert.equal(read().summary, 'Washing');
+});
 
 test('machine power, phase and remaining time are independent', () => {
   const ids = {
