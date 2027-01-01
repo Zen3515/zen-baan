@@ -86,6 +86,75 @@ test('local voice never selects a cloud provider or starts a pack download by it
   assert.match(unsupported.problem, /Wyoming/);
 });
 
+test('WebView and Companion markers take priority over Chrome compatibility strings', async () => {
+  const { embeddedSpeechHost } = await import('../frontend/local-voice.js');
+  const chrome = {
+    userAgent: 'Mozilla/5.0 (Linux; Android 16) Chrome/145.0 Mobile Safari/537.36',
+    userAgentData: { platform: 'Android', brands: [{ brand: 'Google Chrome' }] },
+  };
+  assert.equal(embeddedSpeechHost({}, chrome), false);
+  assert.equal(embeddedSpeechHost({}, { userAgent: 'Chrome/145.0' }), false);
+  assert.equal(embeddedSpeechHost({ externalAuth: {} }, chrome), true);
+  assert.equal(
+    embeddedSpeechHost({}, { ...chrome, userAgent: chrome.userAgent + ' Home Assistant/2026' }),
+    true,
+  );
+  assert.equal(
+    embeddedSpeechHost(
+      {},
+      { ...chrome, userAgent: 'Mozilla/5.0 (Linux; Android 16; wv) Chrome/145.0' },
+    ),
+    true,
+  );
+  assert.equal(embeddedSpeechHost({}, { userAgent: chrome.userAgent }), true);
+  assert.equal(
+    embeddedSpeechHost({}, { userAgentData: { brands: [{ brand: 'Android WebView' }] } }),
+    true,
+  );
+});
+
+test('Companion never touches native recognition and only offers a local service on hold', async (t) => {
+  const { localSource } = await import('../frontend/local-voice.js');
+  const previous = globalThis.window;
+  const devices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+  t.after(() => {
+    if (previous) globalThis.window = previous;
+    else delete globalThis.window;
+    if (devices) Object.defineProperty(navigator, 'mediaDevices', devices);
+    else delete navigator.mediaDevices;
+  });
+  globalThis.window = {
+    externalApp: {},
+    isSecureContext: true,
+    get SpeechRecognition() {
+      assert.fail('unsafe WebView speech lookup');
+    },
+    get webkitSpeechRecognition() {
+      assert.fail('unsafe prefixed WebView speech lookup');
+    },
+    MediaRecorder: class {},
+    OfflineAudioContext: class {},
+  };
+  Object.defineProperty(navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      getUserMedia() {
+        assert.fail('opening chat must not start recording');
+      },
+    },
+  });
+  const ha = { language: 'en', entities: { 'stt.example': { platform: 'cloud' } } };
+  const pipeline = { id: 'test', stt_engine: 'stt.example' };
+  const guide = await localSource(ha, pipeline);
+  assert.equal(guide.listen, undefined);
+  assert.equal(guide.install, undefined);
+  assert.match(guide.problem, /Wyoming/);
+  ha.entities['stt.example'].platform = 'wyoming';
+  const local = await localSource(ha, pipeline);
+  assert.equal(typeof local.listen, 'function');
+  assert.match(local.label, /Wyoming/);
+});
+
 test('on-device recognition requires a final result and abort discards late responses', async () => {
   const { recognize } = await import('../frontend/local-voice.js');
   let rec;

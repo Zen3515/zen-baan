@@ -1,9 +1,25 @@
 import { listen } from './speech.js';
 
+// Some Android WebViews expose the Web Speech API but terminate the
+// renderer when available() is invoked. JS cannot catch a native crash.
+// Check the host before even reading either speech constructor.
+export function embeddedSpeechHost(host = window, browser = navigator) {
+  const ua = browser.userAgent || '';
+  const hints = browser.userAgentData;
+  if (host.externalApp || host.externalAuth || /Home ?Assistant|\bwv\b|WebView/i.test(ua))
+    return true;
+  if (hints?.brands?.some(({ brand }) => /WebView/i.test(brand))) return true;
+  // Some WebViews replace their default UA and omit the "wv" marker.
+  if (/Android/i.test(ua) || hints?.platform === 'Android')
+    return !hints?.brands?.some(({ brand }) => brand === 'Google Chrome');
+  return false;
+}
+
 // Never fall back to the browser's default (potentially networked) recognizer.
 // A Wyoming engine is identified by the entity registry, not by its name.
 export async function localSource(ha, pipeline) {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const embedded = embeddedSpeechHost();
+  const Recognition = !embedded && (window.SpeechRecognition || window.webkitSpeechRecognition);
   const language = (
     pipeline?.stt_language ||
     pipeline?.language ||
@@ -58,7 +74,9 @@ export async function localSource(ha, pipeline) {
       ? 'Open Home Assistant over HTTPS to use the microphone.'
       : availability === 'downloading'
         ? 'The local speech pack is downloading. Try again shortly.'
-        : 'For local voice, select an assistant with Wyoming speech-to-text or use a browser with on-device speech.',
+        : embedded
+          ? 'For local voice in the app, choose an assistant with Wyoming speech-to-text, such as Whisper. You can still type in chat.'
+          : 'For local voice, select an assistant with Wyoming speech-to-text or use a browser with on-device speech.',
   };
 }
 

@@ -30,7 +30,11 @@ These settings leave Home Assistant’s own Assist button and other cards unchan
 
 ### Local speech setup
 
-Open Home Assistant over HTTPS or localhost and allow microphone access. The card checks for an [on-device speech pack](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API#on-device_speech_recognition) in the assistant’s language. Where supported, tap the toolbar microphone and choose **Install** to download a pack. With on-device recognition, audio stays in the browser and only the transcript goes to your Home Assistant server for matching.
+Open Home Assistant over HTTPS or localhost and allow microphone access.
+
+**Android Companion app.** Tap the toolbar microphone to open chat. Tap the text field to bring up the keyboard. For hold-to-talk, choose an assistant with a local Wyoming speech-to-text service such as Whisper. The card skips the browser speech pack check in the app because it can cause Android WebView to restart. If the permission prompt interrupted your first recording, hold the microphone again.
+
+**Supported browsers.** The card checks for an [on-device speech pack](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API#on-device_speech_recognition) in the assistant’s language. Where supported, tap the toolbar microphone and choose **Install** to download a pack. With on-device recognition, audio stays in the browser and only the transcript goes to your Home Assistant server for matching.
 
 If on-device recognition is unavailable, the shortcut can use the selected assistant’s [Wyoming](https://www.home-assistant.io/integrations/wyoming/) speech-to-text service. For local transcription, configure a self-hosted service such as Whisper in Home Assistant. Audio then goes to that service via Home Assistant. Without either option, the card shows setup guidance. There is no automatic fallback to cloud speech.
 

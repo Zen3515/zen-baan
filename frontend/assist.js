@@ -1,5 +1,5 @@
 import { control, icon } from './ui.js';
-import { bindTalk, localSource } from './local-voice.js';
+import { bindTalk, embeddedSpeechHost, localSource } from './local-voice.js';
 import { listen } from './speech.js';
 
 export class Assist {
@@ -172,7 +172,8 @@ export class Assist {
       this.showHelp();
       this.status.textContent = '';
       this.update();
-      this.input.focus({ preventScroll: true });
+      // Keep the app keyboard closed until the user chooses to type.
+      if (!embeddedSpeechHost()) this.input.focus({ preventScroll: true });
     } catch {
       if (!session.signal.aborted)
         this.status.textContent =
