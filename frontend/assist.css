@@ -1,0 +1,194 @@
+aside .assist-launch {
+  background: var(--zen);
+  color: white;
+  border-radius: 13px;
+  width: 44px;
+  min-height: 44px;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+ha-card aside button.assist-launch:hover:not(:disabled, [data-voice]):not([hidden]),
+ha-card .assist-dialog button[type='submit']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--zen) 88%, black);
+}
+ha-card:not(.compact):has(.assist-launch:not([hidden])) header {
+  grid-template-columns: minmax(90px, 1fr) minmax(0, auto) auto;
+}
+ha-card.narrow:not(.compact):has(.assist-launch:not([hidden])) .appliance-menu span {
+  display: none;
+}
+.assist-heading,
+.assist-dialog form,
+.assist-ideas {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.assist-heading > svg {
+  color: var(--accent);
+  width: 26px;
+  height: 26px;
+}
+.assist-heading h2 {
+  margin: 0 auto 0 0;
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+.assist-dialog p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 2px 0 16px;
+  overflow-wrap: anywhere;
+}
+.assist-dialog select,
+.assist-dialog form,
+.assist-dialog button {
+  background: var(--flat);
+  border-radius: 14px;
+}
+.assist-dialog select,
+.assist-dialog form {
+  width: 100%;
+  border: 1px solid var(--line);
+}
+.assist-dialog select {
+  padding: 12px;
+}
+.assist-ideas {
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.assist-ideas button {
+  border-radius: 22px;
+  font-size: 13px;
+  color: var(--accent);
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.assist-dialog [role='status']:not(:empty) {
+  white-space: pre-line;
+  max-height: 30dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  margin: 12px 2px;
+}
+.assist-dialog form {
+  padding: 6px;
+  gap: 4px;
+}
+.assist-dialog form:focus-within {
+  border-color: var(--accent);
+}
+.assist-dialog input {
+  cursor: text;
+  flex: 1;
+  min-width: 0;
+  padding: 8px;
+  font-size: 16px;
+  background: none;
+  border: none;
+  outline: none;
+}
+.assist-dialog button[type='submit'] {
+  background: var(--zen);
+  color: white;
+}
+.assist-dialog button[aria-label='Stop recording'] {
+  background: #be2636;
+  color: white;
+}
+aside .assist-launch svg {
+  width: 21px;
+  height: 21px;
+  pointer-events: none;
+}
+ha-card aside button.assist-launch[data-voice='listening']:not(:disabled):not([hidden]) {
+  background: #ba2841;
+  box-shadow: 0 0 0 4px #e75e782c;
+}
+.voice-help {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  margin: 14px 2px 0;
+  color: var(--muted);
+}
+.voice-help:has(span:empty) {
+  display: none;
+}
+.voice-help svg {
+  width: 16px;
+  height: 16px;
+}
+.voice-help button {
+  color: var(--accent);
+  padding: 0 12px;
+}
+.voice-status {
+  pointer-events: none;
+  position: absolute;
+  bottom: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 13px 20px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  z-index: 8;
+  border: 1px solid #fff2;
+  border-radius: 20px;
+  box-shadow: 0 8px 35px #001c2440;
+  background: #162c2a;
+  color: #fff;
+}
+.voice-status i {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 2px solid #ffffff55;
+  border-top-color: white;
+  animation: voice-spin 0.8s linear infinite;
+}
+.voice-status[data-voice='listening'] i {
+  background: #ff6a77;
+  border: none;
+  width: 11px;
+  height: 11px;
+  animation: voice-pulse 1.3s infinite;
+}
+.voice-status b {
+  font-size: 15px;
+}
+.voice-status span {
+  display: block;
+  font-size: 12px;
+  color: #d0e3df;
+  overflow-wrap: anywhere;
+}
+@keyframes voice-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes voice-pulse {
+  0% {
+    box-shadow: 0 0 0 0 #ff6a7766;
+  }
+  100% {
+    box-shadow: 0 0 0 8px #ff6a7700;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-status i,
+  .voice-status[data-voice='listening'] i {
+    animation: none;
+  }
+}

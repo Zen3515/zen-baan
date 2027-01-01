@@ -1,5 +1,5 @@
 import { DeviceEditor } from './device-editor.js';
-import { getAsset, fleetFor, manifest, modes, skies } from './model.js';
+import { assistDefaults, getAsset, fleetFor, manifest, modes, skies } from './model.js';
 import { OpeningEditor } from './opening-editor.js';
 
 import { RoomEditor } from './room-editor.js';
@@ -14,6 +14,17 @@ const choice = (list) => ({
 const appearance = [
   { name: 'house', required: true, selector: { text: {} } },
   { name: 'title', selector: { text: {} } },
+  {
+    name: 'show_assist',
+    label: 'Show Assist button',
+    selector: { boolean: {} },
+  },
+  {
+    name: 'assist_voice',
+    label: 'Allow voice input',
+    helper: 'Hold to navigate or speak in Assist chat. Turn off for text only.',
+    selector: { boolean: {} },
+  },
   { name: 'quality', selector: choice(modes) },
   { name: 'lighting', selector: choice(skies) },
   {
@@ -84,6 +95,7 @@ class Editor extends HTMLElement {
     });
     this.opening = new OpeningEditor((next) => this.send(next));
     this.form = document.createElement('ha-form');
+    this.form.computeHelper = (field) => field.helper;
     this.form.computeLabel = (field) =>
       field.label ||
       {
@@ -96,6 +108,10 @@ class Editor extends HTMLElement {
     this.form.addEventListener('value-changed', (e) => {
       e.stopPropagation();
       const next = { ...this.raw, ...e.detail.value };
+      // Keep the previous voice preference while its switch is hidden.
+      if (this.raw.show_assist === false) next.assist_voice = this.raw.assist_voice;
+      for (const [key, value] of Object.entries(assistDefaults))
+        if (next[key] === value) delete next[key];
       const entities = { ...this.raw.entities };
       for (const key of ['sunrise_entity', 'sunset_entity'])
         if (!e.detail.value[key]) delete next[key];
@@ -173,6 +189,7 @@ class Editor extends HTMLElement {
     if (!this.rooms.root.hidden) this.rooms.update(raw);
     if (!this.devices.root.hidden) this.devices.update(raw);
     const data = {
+      ...assistDefaults,
       sun_transition: 60,
       ...raw,
       sizing: Number.isFinite(raw.height) ? 'fixed' : raw.height || 'auto',
@@ -185,7 +202,9 @@ class Editor extends HTMLElement {
   }
   sizeFields() {
     this.form.schema = this.schema.filter(
-      (field) => field.name !== 'height' || Number.isFinite(this.raw.height),
+      (field) =>
+        (field.name !== 'height' || Number.isFinite(this.raw.height)) &&
+        (field.name !== 'assist_voice' || this.raw.show_assist !== false),
     );
   }
   disconnectedCallback() {

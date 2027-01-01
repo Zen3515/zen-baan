@@ -91,6 +91,20 @@ try {
   await page.goto(origin + '/test-zen/0');
   const panel = page.locator('hui-panel-view zen-baan-card');
   await panel.locator('.poster').waitFor();
+  const floorIds = await panel.evaluate((c) => c.home.floors.map((f) => f.id));
+  if (floorIds.length > 1) {
+    const ask = async (text, floor) => {
+      await panel.getByRole('button', { name: 'Assist', exact: true }).click();
+      const input = panel.getByLabel('Ask Assist');
+      await input.fill(text);
+      await input.press('Enter');
+      await panel.locator('.assist-dialog').waitFor({ state: 'hidden' });
+      await panel.locator('nav button[aria-pressed=true][data-floor="' + floor + '"]').waitFor();
+      await panel.locator('.poster').waitFor();
+    };
+    await ask('Show me the second floor', floorIds[1]);
+    await ask('Show me the ground floor', floorIds[0]);
+  }
   for (const [width, height] of [
     [1280, 818],
     [385, 745],
@@ -241,6 +255,25 @@ try {
       ?.form.schema.some((v) => v.name === 'device:living'),
   );
   const editor = page.locator('zen-baan-editor');
+  // Exercise both controls through the actual Home Assistant form.
+  const switches = editor.locator('ha-selector-boolean ha-switch');
+  const assist = page.locator('#zen-baan-fixture zen-baan-card .assist-launch');
+  await switches.nth(1).click();
+  await page.waitForFunction(
+    () => window.zenTest.view && window.savedConfig.assist_voice === false,
+  );
+  assert.equal(await assist.getAttribute('title'), 'Open Assist chat');
+  await switches.first().click();
+  await page.waitForFunction(() => window.zenTest.view && window.savedConfig.show_assist === false);
+  assert.equal(await switches.count(), 1);
+  assert.equal(await assist.isVisible(), false);
+  await switches.first().click();
+  await page.waitForFunction(() => window.zenTest.view && window.zenTest.cfg.show_assist);
+  assert.equal(await page.evaluate(() => window.savedConfig.assist_voice), false);
+  await switches.nth(1).click();
+  await page.waitForFunction(() => window.zenTest.view && window.zenTest.cfg.assist_voice);
+  assert.equal(await assist.isVisible(), true);
+  assert.equal(await page.evaluate(() => window.savedConfig.entities.living), 'input_boolean.room');
   // Use the real HA account list in the temporary installation. Store only IDs.
   const opening = editor.locator('#opening');
   const accountId = await editor.evaluate((e) => e.form.hass.user.id);

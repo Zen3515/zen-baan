@@ -1,10 +1,11 @@
 {
   "domain": "zen_baan",
   "name": "Zen Baan",
+  "after_dependencies": ["assist_pipeline"],
   "categories": ["diy_makers"],
   "codeowners": ["@Zen3515"],
   "config_flow": true,
-  "dependencies": ["frontend", "http"],
+  "dependencies": ["frontend", "http", "websocket_api"],
   "documentation": "https://github.com/Zen3515/zen-baan",
   "integration_type": "service",
   "iot_class": "local_push",

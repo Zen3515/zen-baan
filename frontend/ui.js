@@ -1,5 +1,10 @@
 // All HTML here is static. Home names and device labels are set via textContent.
 const paths = {
+  assist:
+    'M5 4h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-7l-5 3v-3H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3zM6 11v1m3-3v5m3-7v9m3-7v5m3-3v1',
+  mic: 'M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0z M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6',
+  stop: 'M5 5h14v14H5z',
+  send: 'M12 20V4m-7 7 7-7 7 7',
   roof: 'm2 10 10-7 10 7M5 10v10h14V10M8 15h8m-4-3v6',
   panels: 'M5 4h14l3 12H2L5 4Zm5 0L9 16m5-12 1 12M4 10h16M12 16v4m-5 0h10',
   fit: 'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5M8 12l4-3 4 3v4H8Z',

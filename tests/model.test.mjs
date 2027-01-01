@@ -13,6 +13,18 @@ import {
   openingView,
 } from '../frontend/model.js';
 
+test('Assist defaults to voice and respects independent per-card switches', () => {
+  const home = { house: 'villa' };
+  assert.equal(config(home).show_assist, true);
+  assert.equal(config(home).assist_voice, true);
+  assert.equal(config({ ...home, show_assist: false }).show_assist, false);
+  const chat = config({ ...home, assist_voice: false });
+  assert.equal(chat.show_assist, true);
+  assert.equal(chat.assist_voice, false);
+  assert.throws(() => config({ ...home, show_assist: 'false' }), /show_assist/);
+  assert.throws(() => config({ ...home, assist_voice: 1 }), /assist_voice/);
+});
+
 test('opening views use the signed-in account ID, then the shared default and first floor', () => {
   const floors = [{ id: 'downstairs' }, { id: 'upstairs' }];
   const home = { floors };

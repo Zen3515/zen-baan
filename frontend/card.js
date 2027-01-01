@@ -1,3 +1,5 @@
+import { Assist } from './assist.js';
+import assistStyles from './assist.css' with { type: 'text' };
 import { deskEntity, deskStatus } from './desk.js';
 import { AirDevices } from './air-devices.js';
 import { WaterPumps } from './water-pump.js';
@@ -65,7 +67,7 @@ class ZenBaan extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' }).innerHTML =
-      '<style>' + styles + applianceStyles + '</style>' + shell;
+      '<style>' + styles + applianceStyles + assistStyles + '</style>' + shell;
     this.el = (selector) => this.shadowRoot.querySelector(selector);
     this.ui = this.el('ha-card');
     // Align CSS lamps with the WebGL cycle after a room is focused or a
@@ -145,6 +147,7 @@ class ZenBaan extends HTMLElement {
     });
     this.visibility = () => {
       if (document.hidden || this.offscreen) {
+        this.assist.close();
         this.dismissGate();
         this.rooms?.cameras.close();
       }
@@ -156,7 +159,8 @@ class ZenBaan extends HTMLElement {
       this.selectSky(order[(order.indexOf(this.state.sky) + 1) % 3]);
     });
     this.settings = control('settings', 'Display settings', () => this.showSettings(true));
-    this.el('aside').append(this.sun, this.settings);
+    this.assist = new Assist(this);
+    this.el('aside').append(this.sun, this.assist.button, this.settings);
     this.appliances = new AppliancePanel(this);
     this.el('section div').append(
       control('close', 'Close settings', () => this.showSettings(false)),
@@ -190,7 +194,8 @@ class ZenBaan extends HTMLElement {
     };
     this.ui.onkeydown = (e) => {
       if (e.key === 'Escape') {
-        if (this.appliances.dialog.open || this.rooms?.desk?.dialog.open) return;
+        if (this.assist.dialog.open || this.appliances.dialog.open || this.rooms?.desk?.dialog.open)
+          return;
         if (this.rooms?.cameras.dialog?.open) {
           e.preventDefault();
           e.stopPropagation();
@@ -257,6 +262,7 @@ class ZenBaan extends HTMLElement {
     if (this.home && userId !== this.viewerId) this.stop();
     this.viewerId = userId;
     this.ha = hass;
+    this.assist.sync();
     this.theme();
     if (!this.home) {
       this.begin();
@@ -293,6 +299,8 @@ class ZenBaan extends HTMLElement {
     this.run = null;
     this.appliances.clear();
     this.home = null;
+    this.assist.selected = null;
+    this.assist.sync();
     this.clearFloor();
     this.pool.idle?.dispose();
     this.pool = {};
@@ -352,6 +360,7 @@ class ZenBaan extends HTMLElement {
       this.views = viewsFor(home);
       const first = openingView(home, this.views, this.cfg, this.viewerId);
       this.home = home;
+      this.assist.sync();
       this.appliances.bind(home);
       this.panels = false;
       this.ui.classList.toggle('has-exterior', !!home.exterior);
@@ -453,7 +462,8 @@ class ZenBaan extends HTMLElement {
     this.el('section button').focus();
   }
 
-  async loadFloor(id = this.index, forceLite = false) {
+  async loadFloor(id = this.index, forceLite = false, room = null) {
+    this.assist.close();
     const switching = id !== this.index;
     const fade = switching && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     const direction =
@@ -584,6 +594,7 @@ class ZenBaan extends HTMLElement {
         this.stage.append(this.latchMarker);
       }
       if (!f.exterior || f.vehicles?.length) this.rooms = new Rooms(this);
+      if (room) this.rooms?.focus(room);
       this.visibility();
       this.sync();
       loaded.listen(
@@ -612,8 +623,7 @@ class ZenBaan extends HTMLElement {
       if (mode !== 'lite' && f.image) {
         console.warn('Zen Baan: 3D failed', err);
         this.notice('3D unavailable. Showing Lite view.');
-        this.loadFloor(id, true);
-        return;
+        return this.loadFloor(id, true, room);
       }
       this.still?.remove();
       this.still = null;

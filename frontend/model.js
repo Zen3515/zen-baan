@@ -2,6 +2,7 @@
 import { deskKeys } from './desk.js';
 import { validSpeeds } from './fan-speed.js';
 import { sensorFields } from './vehicle-data.js';
+export const assistDefaults = { show_assist: true, assist_voice: true };
 export const modes = ['auto', 'ultra', 'balanced', 'lite'];
 export const skies = ['auto', 'day', 'dusk', 'night'];
 export const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
@@ -16,6 +17,7 @@ function check(ok, message) {
 
 export function config(raw) {
   const cfg = {
+    ...assistDefaults,
     quality: 'auto',
     lighting: 'auto',
     height: 'auto',
@@ -77,6 +79,8 @@ export function config(raw) {
         'Use a light, switch or input_boolean for ' + key,
       );
   }
+  for (const key of Object.keys(assistDefaults))
+    check(typeof cfg[key] === 'boolean', 'Use true or false for ' + key + '.');
   check(['show', 'focus'].includes(cfg.markers), 'Use show or focus for markers.');
   check(Array.isArray(cfg.controls), 'Expected a list of room controls.');
   for (const c of cfg.controls) {

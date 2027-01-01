@@ -104,6 +104,10 @@ Use self-contained GLBs with embedded textures. For older tablets, add an `image
 2. Set **House folder** to just the folder name, such as `home` or `cabin`. Leave **Quality** on **Auto** and save.
 3. In **Home**, match the light circuits to your entities. If the house has room outlines, **Rooms** lets you add buttons for switches, sensors or air conditioners. Choose more than one room for a shared device. In **Animations**, choose a floor, clip and entity, then select **Apply mapping** and **Save**. Unassigned light circuits run locally as previews.
 
+In **Edit card → Home**, turn off **Show Assist button** to hide Assist on this card, or turn off **Allow voice input** to keep text chat. Both settings default to on.
+
+Use the [**Assist microphone**](docs/card.md#navigate-with-assist) beside **Display settings**. Tap for chat, or hold until **Listening** appears, say “Show me the second floor” and release. The shortcut moves only that card. It uses on-device speech or your local Wyoming service. For AI navigation in chat, enable **Device control** on a tool-capable agent.
+
 For a shared dashboard, open **Home → Opening view**. Set a default for everyone, then choose a [starting view for each user](docs/card.md#opening-view-by-user). Everyone can still switch views.
 
 To use the entire dashboard area, select **Panel** as the view type and add Zen Baan as the only card. Leave **Height** on **Auto** or remove the old pixel height from YAML. The card fills the space below the Home Assistant toolbar and follows the dashboard theme. Tap a room to zoom in and use larger buttons. Use the back arrow to return. Set **Room buttons → On focus** for a clear overview.

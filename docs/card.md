@@ -13,6 +13,38 @@
 - **Gate and car** are read-only by default. A cover can report a percentage via `current_position`. A binary open sensor can report on or off. A vehicle tracker or person reports home or away. For a binary presence sensor, on means parked at home. Unknown readings display as unknown. One primary vehicle gets the dedicated Drive preview button and Lite images. Additional 3D vehicles can use Object mappings with separate trackers.
 - **Drive out / Return** are local previews, available when neither the gate nor the vehicle is bound. In 3D, the gate opens, the car moves and the gate closes. In live mode, each visual follows its own sensor. A tracker does not imply an open gate. These are illustrations and do not establish physical clearance.
 
+## Navigate with Assist
+
+Choose **Edit card → Home** and save the dashboard after changing these switches. They apply to this card for everyone who opens it. Both default to on.
+
+| Setting | When turned off | YAML |
+| --- | --- | --- |
+| Show Assist button | Hides Assist and stops active voice input. Re-enabling it restores your voice preference. | `show_assist: false` |
+| Allow voice input | Replaces the microphone with a chat button. You can type and use suggestions. Both hold-to-talk and the microphone inside chat are disabled. | `assist_voice: false` |
+
+These settings leave Home Assistant’s own Assist button and other cards unchanged. With both on, use the microphone beside **Display settings** on the card.
+
+- **Hold to navigate.** Wait for **Listening**, say “Show me the second floor” and release. Slide away or press Escape to cancel. On a keyboard, focus the microphone and hold Space. The shortcut only moves this card. It never forwards a command to an AI agent or operates devices.
+- **Tap to chat.** Pick an assistant, then type a request or tap a suggestion. The microphone inside chat uses the selected Home Assistant speech provider, which may be cloud-based. Tap it to start and again to stop. Recording ends automatically after 12 seconds. The card uses the preferred assistant until you select another one or reload.
+- Try “Next floor”, “Go upstairs” or “Go to the office”. For rooms with the same name, include the floor, as in “Show Bath on the fourth floor”. If your model includes an exterior, try “Show the whole house” or “Show the roof”.
+
+### Local speech setup
+
+Open Home Assistant over HTTPS or localhost and allow microphone access. The card checks for an [on-device speech pack](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API#on-device_speech_recognition) in the assistant’s language. Where supported, tap the toolbar microphone and choose **Install** to download a pack. With on-device recognition, audio stays in the browser and only the transcript goes to your Home Assistant server for matching.
+
+If on-device recognition is unavailable, the shortcut can use the selected assistant’s [Wyoming](https://www.home-assistant.io/integrations/wyoming/) speech-to-text service. For local transcription, configure a self-hosted service such as Whisper in Home Assistant. Audio then goes to that service via Home Assistant. Without either option, the card shows setup guidance. There is no automatic fallback to cloud speech.
+
+### Assist chat
+
+**Built-in Home Assistant agent.** Simple floor and room requests work locally. No extra entity, YAML, or AI provider is required. If Assist is enabled on the card but its button is missing, check that the [Assist pipeline integration](https://www.home-assistant.io/integrations/assist_pipeline/) is enabled and refresh the dashboard.
+
+**AI conversation agents.** Use an agent that supports tool calls and enable Home Assistant's **Device control** API for that agent. On Home Assistant versions with the [LLM tools platform](https://contributors.home-assistant.io/core/internals/llm-api/), Zen Baan offers the agent `zen_baan__navigate` for each request submitted through the card. The tool only selects an existing view or room. The selected agent retains its usual Home Assistant permissions for other requests.
+
+Only the requesting card receives the destination. The global Assist button, other tabs and other cards have no navigation target, even for the same signed-in user. Closing the dialog discards a pending view change. Each submission starts a fresh request, so include the room and floor together when clarifying.
+
+When you use an AI agent in chat, the navigation tool shares the available floor and room labels and which view is open with the selected agent. This may include an external AI provider. The tool does not send model files, images, device bindings, or browser identifiers.
+
+
 ## House and roof views
 
 If the house includes an exterior, the selector adds **House** and **Roof** alongside the floors. In **House**, orbit the assembled building in 3D and use the existing gate and vehicle controls. Mapped windows respond to the room lights. Select a floor to return to its cutaway and room controls. Changing views leaves Home Assistant entities alone.

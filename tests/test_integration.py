@@ -131,6 +131,8 @@ async def test_real_setup(tmp_path, unused_tcp_port):
             "recorder": {},
             "http": {"server_host": "127.0.0.1", "server_port": unused_tcp_port},
         }
+        if fixture:
+            cfg["assist_pipeline"] = {}
         assert await asyncio.wait_for(bootstrap.async_from_config_dict(cfg, hass), 15)
         await hass.async_start()
         flow = hass.config_entries.flow

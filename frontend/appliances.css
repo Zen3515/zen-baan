@@ -51,7 +51,8 @@ aside .appliance-menu {
   top: -5px;
 }
 /* The dialog belongs to the HA dashboard. Only the scene follows the sun. */
-.appliances {
+.appliances,
+.assist-dialog {
   color-scheme: light;
   --paper: var(--primary-background-color, #fafafa);
   --flat: var(--card-background-color, #fff);
@@ -75,11 +76,13 @@ aside .appliance-menu {
   max-height: calc(100dvh - 28px);
   overscroll-behavior: contain;
 }
-.appliances::backdrop {
+.appliances::backdrop,
+.assist-dialog::backdrop {
   background: #17252161;
   backdrop-filter: blur(3px);
 }
-:host([data-dark]) .appliances {
+:host([data-dark]) .appliances,
+:host([data-dark]) .assist-dialog {
   color-scheme: dark;
   --paper: var(--primary-background-color, #111);
   --flat: var(--card-background-color, #1c1c1c);
@@ -96,6 +99,8 @@ aside .appliance-menu {
 @supports (color: color-mix(in srgb, black, white)) {
   /* Keep small accent labels readable even with a bright primary color. */
   :host([data-dark]) .appliances,
+  :host([data-dark]) .assist-dialog,
+  .assist-dialog,
   .appliances {
     --accent: color-mix(in srgb, var(--primary-color, #009ac7) 55%, var(--ink));
   }
