@@ -10,14 +10,14 @@ Zen Baan ships as one [custom integration](https://contributors.home-assistant.i
 
 ## Publish from a tag
 
-From the tested commit on `main`, push a new `vYYYY.M.PATCH` tag. Use a four-digit year, a month from 1 to 12 and a nonnegative patch number. Write the numbers without leading zeros. For example, the next release after `v2026.12.1` could be `v2026.12.2` or `v2027.1.0`.
+From the tested commit on `main`, push a new `vYYYY.M.PATCH` tag. Use a four-digit year, a month from 1 to 12 and a nonnegative patch number without leading zeros. Months 1 through 9 can have a leading zero. For example, `v2027.01.1` and `v2027.1.1` produce the same package version. Publish only one spelling per release.
 
 ```sh
-git tag v2026.12.1
-git push origin v2026.12.1
+git tag v2027.01.1
+git push origin v2027.01.1
 ```
 
-GitHub Actions keeps the `v` on the GitHub release and writes `2026.12.1` into the integration manifest, package metadata and root lockfile entries in the runner checkout. There is no version bump commit. Local builds use the checked-in development versions.
+GitHub Actions keeps the exact tag on the GitHub release and writes `2027.1.1` into the integration manifest, package metadata and root lockfile entries in the runner checkout. There is no version bump commit. Local builds use the checked-in development versions.
 
 The workflow checks the manifest inside each ZIP before uploading. Publication waits for Marketplace validation, Hassfest and tests. The release job uses the built-in GitHub token to publish both installers with generated release notes. A release of Zen Baan Studio is independent and optional.
 

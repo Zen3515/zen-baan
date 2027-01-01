@@ -11,9 +11,13 @@ MANIFEST = Path("custom_components/zen_baan/manifest.json")
 
 def version_from_tag(tag: str) -> str:
     """Return a calendar version accepted by Home Assistant and npm."""
-    if not re.fullmatch(r"v[1-9][0-9]{3}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)", tag):
-        raise ValueError("Expected vYYYY.M.PATCH, e.g. v2026.12.1 or v2027.1.0")
-    return tag[1:]
+    match = re.fullmatch(
+        r"v([1-9][0-9]{3})\.(0?[1-9]|1[0-2])\.(0|[1-9][0-9]*)", tag
+    )
+    if not match:
+        raise ValueError("Expected vYYYY.M.PATCH, e.g. v2027.1.1 or v2027.01.1")
+    year, month, patch = match.groups()
+    return f"{year}.{int(month)}.{patch}"
 
 
 def apply_tag(tag: str) -> None:

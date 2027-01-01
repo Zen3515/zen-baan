@@ -1,9 +1,10 @@
 name: Check and release Zen Baan
 on:
   push:
-    # vYYYY.M.PATCH, with months 1–12 and no leading zeros.
+    # Months 1–9 may have one leading zero. The patch stays unpadded.
     tags:
       - 'v[1-9][0-9][0-9][0-9].[1-9].[0-9]+'
+      - 'v[1-9][0-9][0-9][0-9].0[1-9].[0-9]+'
       - 'v[1-9][0-9][0-9][0-9].1[0-2].[0-9]+'
       - '!v*.*.0[0-9]+'
 

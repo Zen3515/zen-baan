@@ -9,9 +9,19 @@ import pytest
 from tools.release_version import MANIFEST, apply_tag, verify_archives, version_from_tag
 
 
-@pytest.mark.parametrize("tag", ["v2026.12.1", "v2027.1.0", "v2027.9.123"])
-def test_release_tag(tag):
-    assert version_from_tag(tag) == tag[1:]
+@pytest.mark.parametrize(
+    ("tag", "version"),
+    [
+        ("v2026.12.1", "2026.12.1"),
+        ("v2027.1.0", "2027.1.0"),
+        ("v2027.1.1", "2027.1.1"),
+        ("v2027.01.1", "2027.1.1"),
+        ("v2027.09.123", "2027.9.123"),
+        ("v2027.10.0", "2027.10.0"),
+    ],
+)
+def test_release_tag(tag, version):
+    assert version_from_tag(tag) == version
 
 
 @pytest.mark.parametrize(
@@ -21,7 +31,10 @@ def test_release_tag(tag):
         "v0.7.0",
         "v2026.0.1",
         "v2026.13.1",
-        "v2026.03.1",
+        "v2026.00.1",
+        "v2026.001.1",
+        "v2026.010.1",
+        "v2026.01.02",
         "v2026.1.02",
         "v2026.12",
         "v2026.12.1-rc.1",
@@ -32,7 +45,8 @@ def test_reject_invalid_tag(tag):
         version_from_tag(tag)
 
 
-def test_apply_and_verify(tmp_path, monkeypatch):
+@pytest.mark.parametrize("tag", ["v2027.01.1", "v2027.1.1"])
+def test_apply_and_verify(tmp_path, monkeypatch, tag):
     files = (MANIFEST, Path("package.json"), Path("package-lock.json"))
     metadata = {path: json.loads(path.read_text()) for path in files}
     monkeypatch.chdir(tmp_path)
@@ -40,11 +54,10 @@ def test_apply_and_verify(tmp_path, monkeypatch):
     for path, document in metadata.items():
         path.write_text(json.dumps(document))
 
-    tag = "v2026.12.1"
     apply_tag(tag)
-    metadata[Path("package-lock.json")]["packages"][""]["version"] = "2026.12.1"
+    metadata[Path("package-lock.json")]["packages"][""]["version"] = "2027.1.1"
     for path, expected in metadata.items():
-        assert json.loads(path.read_text()) == {**expected, "version": "2026.12.1"}
+        assert json.loads(path.read_text()) == {**expected, "version": "2027.1.1"}
 
     with ZipFile("zen_baan.zip", "w") as archive:
         archive.write(MANIFEST, "manifest.json")
