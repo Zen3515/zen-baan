@@ -102,11 +102,11 @@ Use self-contained GLBs with embedded textures. For older tablets, add an `image
 
 1. Edit a dashboard, choose **Add card → Zen Baan** and open **Home**.
 2. Set **House folder** to just the folder name, such as `home` or `cabin`. Leave **Quality** on **Auto** and save.
-3. In **Home**, match the light circuits to your entities. If the house has room outlines, **Rooms** lets you add buttons for switches, sensors or air conditioners. Choose more than one room for a shared device. In **Animations**, choose a floor, clip and entity, then select **Apply mapping** and **Save**. Unassigned light circuits run locally as previews.
+3. Open **Rooms** and expand a floor and room to link lights, add [Assist aliases](docs/card.md#room-names-and-aliases) or open **Devices** for that room. Search by floor, room, alias or light. Use **Extra buttons** for a sensor, switch or shared air conditioner. In **Animations**, choose a floor, clip and entity, then select **Apply mapping** and **Save**. Unassigned light circuits run locally as previews.
 
-In **Edit card → Home**, turn off **Show Assist button** to hide Assist on this card, or turn off **Allow voice input** to keep text chat. Both settings default to on.
+Tap the [**Assist microphone**](docs/card.md#navigate-with-assist) to choose an assistant or chat. Hold until **Listening** appears, speak, then release. Zen Baan checks navigation first. Try “Show me the second floor” or a room alias. Focus a room and say “Turn on the light” or “เปิดไฟ” to control its linked lights exposed to Assist. Other requests go through your selected Home Assistant pipeline, which can operate devices. For AI navigation, choose a tool-capable agent with **Device control** enabled.
 
-Use the [**Assist microphone**](docs/card.md#navigate-with-assist) beside **Display settings**. Tap for chat, or hold until **Listening** appears, say “Show me the second floor” and release. The shortcut moves only that card. It uses on-device speech or your local Wyoming service. For AI navigation in chat, enable **Device control** on a tool-capable agent.
+In **Edit card → Home**, turn off **Use Assist on hold** for navigation only, **Allow voice input** for text only or **Show Assist button** to hide Assist on this card. All three switches default to on.
 
 For a shared dashboard, open **Home → Opening view**. Set a default for everyone, then choose a [starting view for each user](docs/card.md#opening-view-by-user). Everyone can still switch views.
 
@@ -114,7 +114,7 @@ To use the entire dashboard area, select **Panel** as the view type and add Zen 
 
 An overview bulb is lit when any of that room’s lights are on. Tap a lit bulb to turn off the room lights. In **Devices → Room → Turn on from overview**, select any lights you want an unlit bulb to turn on. Leave all unchecked to focus that room. In focus, individual controls appear over the selected room and in the bottom strip. Both show the same device state. Tap another room on the plan to switch focus without operating any lights.
 
-An amber **!** on a light means that it is unlinked and only changes the illustration. On a room bulb it indicates at least one unlinked circuit. Map lights in **Home**.
+An amber **!** on a light means that it is unlinked and only changes the illustration. On a room bulb it indicates at least one unlinked circuit. Map lights in **Rooms**.
 
 Under **Devices → Room**, assign one or more **Cameras** to each room or outside area. Tap **Cameras** in the overview to choose an area or open it in a focused room to start there. Swipe across the picture or use the arrows to change feeds. Only the selected camera loads. An active stove shows its room name on that floor’s overview. Tap it to focus the kitchen. The badge disappears when you focus another room. [Camera and appliance setup](docs/card.md#devices)
 

@@ -13,7 +13,7 @@ export class RoomEditor {
   constructor(root, save) {
     this.root = root;
     this.save = save;
-    root.innerHTML = `<p>Choose an entity and the rooms where it should appear. Select multiple rooms for a shared air conditioner. Light circuits linked on Home already have a button.</p>
+    root.innerHTML = `<button class="back-rooms" type="button">‹ Rooms &amp; lights</button><p>Choose an entity and the rooms where it should appear. Select multiple rooms for a shared air conditioner. Linked light circuits already have a button.</p>
       <div class="assignments"></div>
       <div class="room-edit">
       <ha-form></ha-form>
@@ -23,6 +23,7 @@ export class RoomEditor {
       <div class="actions"><button class="add-device" disabled>Add button</button><button class="clear-device">Clear</button></div>
       </div>`;
     this.el = (s) => root.querySelector(s);
+    this.back = this.el('.back-rooms');
     this.form = this.el('ha-form');
     this.form.schema = [{ name: 'entity', required: true, selector: { entity: {} } }];
     this.form.computeLabel = () => 'Entity';
@@ -87,7 +88,7 @@ export class RoomEditor {
       check.checked = item?.rooms.includes(check.value) || false;
     this.choose(item?.entity, item?.action);
   }
-  open(home, raw) {
+  open(home, raw, room) {
     const field = this.el('fieldset');
     field.querySelectorAll('label').forEach((el) => el.remove());
     this.names = new Map();
@@ -103,6 +104,10 @@ export class RoomEditor {
       }
     this.update(raw);
     this.edit();
+    if (room) {
+      for (const input of field.querySelectorAll('input')) input.checked = input.value === room;
+      this.check();
+    }
   }
   update(raw) {
     this.controls = raw.controls || [];

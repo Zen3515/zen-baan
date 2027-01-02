@@ -420,3 +420,191 @@ nav button {
   background: var(--wash);
   border-radius: 12px;
 }
+
+/* Use the dashboard theme for the editor, including dark mode in daylight. */
+#display,
+#opening,
+#room-shortcut,
+.floor-group {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  padding: 0;
+  margin: 10px 0;
+  min-width: 0;
+}
+#display,
+#opening {
+  padding-inline: 14px;
+}
+#display[open],
+#opening[open] {
+  padding-bottom: 14px;
+}
+#display summary,
+#opening summary {
+  font-weight: 600;
+  padding: 13px 0;
+  cursor: pointer;
+}
+#room-shortcut,
+.directory-head,
+#directory summary,
+.room-actions,
+.alias-list {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#room-shortcut,
+.directory-head {
+  justify-content: space-between;
+}
+#room-shortcut {
+  width: 100%;
+  padding: 12px;
+  text-align: start;
+  background: color-mix(in srgb, var(--card) 93%, var(--primary-color, var(--green)));
+}
+#room-shortcut span {
+  flex: 1;
+}
+#directory small,
+#room-shortcut small {
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.directory-head strong {
+  font-size: 16px;
+}
+.directory-head button {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.find-room input {
+  margin: 14px 0;
+  width: 100%;
+  min-height: 44px;
+  cursor: text;
+  background: var(--wash);
+  font-size: 15px;
+}
+#directory summary {
+  padding: 10px 12px;
+  list-style: none;
+  cursor: pointer;
+  min-height: 52px;
+  border-radius: 12px;
+}
+#directory summary::-webkit-details-marker {
+  display: none;
+}
+#directory summary:hover,
+.floor-group[open] > summary {
+  background: var(--wash);
+}
+#directory summary:focus-visible {
+  outline: 2px solid var(--primary-color, var(--green));
+}
+#directory summary > :is(b, span:first-child) {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#directory summary > svg {
+  color: var(--subtle);
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+#directory details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.room-row[open] > summary small {
+  display: none;
+}
+#directory summary small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.meter {
+  color: var(--subtle);
+  background: var(--wash);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: 20px;
+}
+.meter.complete {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+.room-row {
+  margin-inline: 8px;
+}
+#directory .room-row > summary {
+  padding: 12px 6px;
+}
+.room-row b {
+  font-weight: 500;
+}
+.room-row + .room-row {
+  border-top: 1px solid var(--line);
+}
+.room-fields {
+  padding: 0 6px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px 6px;
+}
+.room-fields > :not(label, button) {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.room-fields > button {
+  color: #fff;
+  background: var(--green);
+  border: 0;
+  width: 40px;
+}
+.room-fields [role='alert'] {
+  color: var(--error-color, #be3926);
+}
+.alias-list,
+.room-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.alias-list:empty {
+  display: none;
+}
+.alias-list button {
+  min-height: 34px;
+  background: var(--wash);
+  border-radius: 18px;
+  font-size: 13px;
+  gap: 5px;
+  font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.alias-list svg {
+  order: 1;
+  flex: none;
+  height: 14px;
+  width: 14px;
+  color: var(--subtle);
+}
+.room-actions button {
+  flex: 1;
+  gap: 5px;
+  font-size: 13px;
+  padding: 0 5px;
+  min-width: max-content;
+}

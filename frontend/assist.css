@@ -165,6 +165,7 @@ ha-card aside button.assist-launch[data-voice='listening']:not(:disabled):not([h
   animation: voice-pulse 1.3s infinite;
 }
 .voice-status b {
+  overflow-wrap: anywhere;
   font-size: 15px;
 }
 .voice-status span {

@@ -1572,9 +1572,21 @@ footer button[data-preview]::after {
   display: inline-grid;
   vertical-align: middle;
 }
-.focused .notice {
-  bottom: 112px;
+/* Anchor feedback above the dock even when the controls wrap on a phone. */
+.focused .feedback {
+  position: relative;
+}
+.focused .feedback .notice,
+.focused .feedback .voice-status {
+  bottom: 12px;
   pointer-events: none;
+}
+.feedback .notice {
+  width: max-content;
+  overflow-wrap: anywhere;
+}
+.feedback:has(.voice-status:not([hidden])) .notice {
+  display: none;
 }
 .stove-status {
   position: absolute;

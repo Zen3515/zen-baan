@@ -43,7 +43,7 @@ export class DeviceEditor {
     </div>
     <div id="strip-options" hidden>
       <ha-form id="strip-loop"></ha-form>
-      <small>Choose the RGB light under Home. Active effects cycle through the rainbow. Select a separate mode entity only if the light has no effect attribute.</small>
+      <small>Choose the RGB light under Rooms. Active effects cycle through the rainbow. Select a separate mode entity only if the light has no effect attribute.</small>
     </div>
     <ha-form id="appliances"></ha-form>
     <small id="desk-error" hidden role="alert">Choose a distinct button for each desk action.</small>

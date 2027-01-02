@@ -412,6 +412,7 @@ export class Rooms {
   }
   focus(room, kind) {
     if (!this.selector) return;
+    if (room !== this.current && this.card.assist?.voice) this.card.assist.cancelVoice();
     this.climate(null);
     this.fleet.close();
     this.desk?.dialog.close();

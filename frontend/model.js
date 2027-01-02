@@ -2,7 +2,7 @@
 import { deskKeys } from './desk.js';
 import { validSpeeds } from './fan-speed.js';
 import { sensorFields } from './vehicle-data.js';
-export const assistDefaults = { show_assist: true, assist_voice: true };
+export const assistDefaults = { show_assist: true, assist_voice: true, assist_fallback: true };
 export const modes = ['auto', 'ultra', 'balanced', 'lite'];
 export const skies = ['auto', 'day', 'dusk', 'night'];
 export const clamp = (n, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, n));
@@ -15,6 +15,19 @@ function check(ok, message) {
   if (!ok) throw new Error(message);
 }
 
+export const maxAliases = 12;
+export const aliasLength = 64;
+function checkAliases(names) {
+  check(
+    Array.isArray(names) &&
+      names.length <= maxAliases &&
+      names.every(
+        (name) => typeof name === 'string' && name.trim() && [...name].length <= aliasLength,
+      ),
+    'Use up to 12 room aliases of 1 to 64 characters each.',
+  );
+}
+
 export function config(raw) {
   const cfg = {
     ...assistDefaults,
@@ -25,6 +38,7 @@ export function config(raw) {
     light_modes: {},
     user_floors: {},
     room_lights: {},
+    room_aliases: {},
     fan_speeds: {},
     devices: {},
     cameras: {},
@@ -129,6 +143,7 @@ export function config(raw) {
   }
   for (const prop of [
     'room_lights',
+    'room_aliases',
     'fan_speeds',
     'tyres',
     'vehicle_sensors',
@@ -140,8 +155,14 @@ export function config(raw) {
       mapping && typeof mapping === 'object' && !Array.isArray(mapping),
       'Expected a mapping for ' + prop,
     );
+    if (prop === 'room_aliases')
+      check(Object.keys(mapping).length <= 256, 'Use aliases for up to 256 rooms.');
     for (const [key, fields] of Object.entries(mapping)) {
       check(id.test(key), 'Invalid mapping key.');
+      if (prop === 'room_aliases') {
+        checkAliases(fields);
+        continue;
+      }
       if (prop === 'fan_speeds') {
         check(
           validSpeeds(fields),
@@ -348,6 +369,7 @@ export function manifest(data) {
         'Each room needs a unique ID.',
       );
       roomIds.add(r.id);
+      if (r.aliases !== undefined) checkAliases(r.aliases);
       if (r.focus != null)
         check(
           point(r.focus.target) &&

@@ -118,8 +118,10 @@ export class Commands {
     c.sync();
     try {
       await c.ha.callService(...action);
+      return true;
     } catch {
       fail('Unable to change');
+      return false;
     }
   }
 }

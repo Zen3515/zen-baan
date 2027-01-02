@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { applyRoomLights, Assist, focusedLights } from '../frontend/assist.js';
 import { transcribe } from '../frontend/speech.js';
 
 const audio = {
@@ -218,4 +219,120 @@ test('a held mic consumes the click and cancelled presses cannot start recording
   reset();
   t.mock.timers.tick(1000);
   assert.deepEqual(events, ['chat', 'hold', 'release', 'hold', 'cancel']);
+});
+
+function focusedCard() {
+  const room = { id: 'office', name: 'Office' };
+  const calls = [];
+  const lights = [
+    { key: 'main', entity: 'light.main' },
+    { key: 'main', entity: 'light.main' },
+    { key: 'side', entity: 'input_boolean.side' },
+    { entity: 'light.extra', action: 'toggle' },
+    { entity: 'light.info', action: 'none' },
+    { key: 'preview' },
+    { entity: 'switch.pump' },
+    { entity: 'light.whole_house' },
+    { key: 'offline', entity: 'switch.offline' },
+  ].map((item) => ({ item }));
+  return {
+    calls,
+    index: 'up',
+    cfg: { house: 'home', room_lights: {} },
+    rooms: {
+      current: room,
+      groups: [
+        { room, lights },
+        { room: { id: 'other' }, lights: [{ item: { entity: 'light.other' } }] },
+      ],
+    },
+    ha: {
+      states: {
+        'light.main': { state: 'off' },
+        'light.extra': { state: 'on' },
+        'light.info': { state: 'off' },
+        'input_boolean.side': { state: 'off' },
+        'switch.pump': { state: 'off' },
+        'switch.offline': { state: 'unavailable' },
+        'light.other': { state: 'off' },
+        'light.whole_house': {
+          state: 'off',
+          attributes: { entity_id: ['light.main', 'light.other'] },
+        },
+      },
+    },
+    commands: {
+      async changeLight(id, target) {
+        calls.push([id, target]);
+        return true;
+      },
+    },
+  };
+}
+
+test('Assist targets only the intersection of linked room circuits and HA-authorized entities', async () => {
+  const card = focusedCard();
+  const ids = ['light.main', 'input_boolean.side', 'light.extra', 'switch.offline'];
+  assert.deepEqual(focusedLights(card), ids);
+  const response = {
+    floor: 'up',
+    room: 'office',
+    on: true,
+    entities: [
+      'light.main',
+      'light.other',
+      'light.whole_house',
+      'light.extra',
+      'switch.pump',
+      'switch.offline',
+    ],
+  };
+  assert.match(await applyRoomLights(card, response), /Some unavailable/);
+  assert.deepEqual(card.calls, [['light.main', 1]]);
+  card.cfg.room_lights.office = ['side'];
+  assert.deepEqual(focusedLights(card, true), ['input_boolean.side']);
+  await applyRoomLights(card, { ...response, entities: ids });
+  await applyRoomLights(card, { ...response, on: false, entities: ids });
+  assert.deepEqual(card.calls, [
+    ['light.main', 1],
+    ['input_boolean.side', 1],
+    ['light.extra', 0],
+  ]);
+});
+
+test('Assist drops cancelled, stale and navigation-only light replies', async () => {
+  const card = focusedCard();
+  const room = card.rooms.current;
+  const controller = new AbortController();
+  const send = (request) =>
+    Assist.prototype.submit.call(
+      { card },
+      { text: 'lights on', ...request },
+      controller.signal,
+      room,
+    );
+  const reply = {
+    room_lights: { floor: 'up', room: 'office', on: true, entities: ['light.main'] },
+  };
+  card.ha.callWS = async (msg) => {
+    assert.equal(msg.focus, undefined);
+    return reply;
+  };
+  await send({ navigation_only: true });
+  card.ha.callWS = async (msg) => {
+    assert.equal(msg.pipeline, 'selected');
+    assert.deepEqual(msg.focus, { room: 'office', lights: focusedLights(card) });
+    card.rooms.current = null;
+    return reply;
+  };
+  await assert.rejects(send({ pipeline: 'selected' }), /view changed/);
+  card.rooms.current = room;
+  card.ha.callWS = async () => {
+    controller.abort();
+    return reply;
+  };
+  await assert.rejects(send(), { name: 'AbortError' });
+  card.index = 'down';
+  assert.match(await applyRoomLights(card, reply.room_lights), /Room changed/);
+  assert.deepEqual(card.calls, []);
 });

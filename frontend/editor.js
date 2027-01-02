@@ -2,6 +2,7 @@ import { DeviceEditor } from './device-editor.js';
 import { assistDefaults, getAsset, fleetFor, manifest, modes, skies } from './model.js';
 import { OpeningEditor } from './opening-editor.js';
 
+import { RoomDirectory } from './room-directory.js';
 import { RoomEditor } from './room-editor.js';
 import { AnimationEditor } from './animation-editor.js';
 import { gateSettings } from './animations.js';
@@ -22,7 +23,14 @@ const appearance = [
   {
     name: 'assist_voice',
     label: 'Allow voice input',
-    helper: 'Hold to navigate or speak in Assist chat. Turn off for text only.',
+    helper: 'Hold to speak or use the microphone in chat. Turn off for text only.',
+    selector: { boolean: {} },
+  },
+  {
+    name: 'assist_fallback',
+    label: 'Use Assist on hold',
+    helper:
+      'Try navigation first, then room lights and the selected assistant. It can control devices. Turn off for navigation only.',
     selector: { boolean: {} },
   },
   { name: 'quality', selector: choice(modes) },
@@ -93,6 +101,26 @@ class Editor extends HTMLElement {
       delete next.on_means_closed;
       this.send(next);
     });
+    this.directory = new RoomDirectory(
+      (next) => this.send(next),
+      (room) => {
+        this.tab(3);
+        this.devices.room.value = room;
+        this.devices.update(this.raw);
+        this.devices.room.focus();
+      },
+      (room) => {
+        this.directory.root.hidden = true;
+        this.rooms.root.hidden = false;
+        this.rooms.open(this.home, this.raw, room);
+        this.rooms.back.focus();
+      },
+    );
+    this.rooms.back.onclick = () => this.tab(2);
+    this.directory.shortcut.onclick = () => {
+      this.tab(2);
+      this.tabs[2].focus();
+    };
     this.opening = new OpeningEditor((next) => this.send(next));
     this.form = document.createElement('ha-form');
     this.form.computeHelper = (field) => field.helper;
@@ -105,29 +133,32 @@ class Editor extends HTMLElement {
       }[field.name] ||
       title(field.name);
     this.note = document.createElement('p');
-    this.form.addEventListener('value-changed', (e) => {
+    this.display = document.createElement('details');
+    this.display.id = 'display';
+    this.display.innerHTML = '<summary>Display &amp; sun settings</summary><ha-form></ha-form>';
+    this.options = this.display.querySelector('ha-form');
+    this.options.computeLabel = this.form.computeLabel;
+    this.options.computeHelper = this.form.computeHelper;
+    const change = (e) => {
       e.stopPropagation();
       const next = { ...this.raw, ...e.detail.value };
       // Keep the previous voice preference while its switch is hidden.
       if (this.raw.show_assist === false) next.assist_voice = this.raw.assist_voice;
+      if (this.raw.show_assist === false || this.raw.assist_voice === false)
+        next.assist_fallback = this.raw.assist_fallback;
       for (const [key, value] of Object.entries(assistDefaults))
         if (next[key] === value) delete next[key];
-      const entities = { ...this.raw.entities };
-      for (const key of ['sunrise_entity', 'sunset_entity'])
-        if (!e.detail.value[key]) delete next[key];
-      for (const key of Object.keys(next)) {
-        if (key.startsWith('device:')) {
-          if (next[key]) entities[key.slice(7)] = next[key];
-          else delete entities[key.slice(7)];
-          delete next[key];
-        } else if (next[key] == null || next[key] === '') delete next[key];
+      if (e.currentTarget === this.options) {
+        for (const key of ['sunrise_entity', 'sunset_entity'])
+          if (!e.detail.value[key]) delete next[key];
+        if (next.sizing === 'fixed') next.height = Number.isFinite(next.height) ? next.height : 540;
+        else if (next.sizing === 'fullscreen') next.height = 'fullscreen';
+        else delete next.height;
       }
-      next.entities = entities;
-
-      if (next.sizing === 'fixed') next.height = Number.isFinite(next.height) ? next.height : 540;
-      else if (next.sizing === 'fullscreen') next.height = 'fullscreen';
-      else delete next.height;
       delete next.sizing;
+      for (const key of Object.keys(next)) {
+        if (next[key] == null || next[key] === '') delete next[key];
+      }
       if (next.house !== this.raw.house) {
         delete next.default_floor;
         delete next.user_floors;
@@ -140,6 +171,7 @@ class Editor extends HTMLElement {
         delete next.invert_position;
         delete next.on_means_closed;
         delete next.room_lights;
+        delete next.room_aliases;
         delete next.fan_speeds;
         delete next.devices;
         delete next.cameras;
@@ -148,8 +180,17 @@ class Editor extends HTMLElement {
         delete next.vehicle_names;
       }
       this.send(next);
-    });
-    root.append(this.opening.root, this.form, this.note);
+    };
+    this.form.addEventListener('value-changed', change);
+    this.options.addEventListener('value-changed', change);
+    root.append(
+      this.directory.root,
+      this.directory.shortcut,
+      this.form,
+      this.note,
+      this.opening.root,
+      this.display,
+    );
   }
   send(next) {
     this.setConfig(next);
@@ -167,8 +208,11 @@ class Editor extends HTMLElement {
     this.tabs.forEach((b, i) => b.setAttribute('aria-pressed', index === i));
     this.devices.root.hidden = index !== 3;
     if (index === 3) this.devices.open(this.home, this.raw);
-    this.rooms.root.hidden = index !== 2;
-    if (index === 2) this.rooms.open(this.home, this.raw);
+    this.rooms.root.hidden = true;
+    this.directory.root.hidden = index !== 2;
+    this.directory.shortcut.hidden = index !== 0 || this.tabs[2].disabled;
+    this.display.hidden = index !== 0;
+    if (index === 2) this.directory.update(this.raw);
     this.panel.hidden = !open;
     this.form.hidden = this.note.hidden = index !== 0;
     this.opening.root.hidden = index !== 0 || !this.home;
@@ -180,12 +224,13 @@ class Editor extends HTMLElement {
     this.devices.hass = ha;
     this.rooms.hass = ha;
     this.animations.hass = ha;
-    this.form.hass = ha;
+    this.form.hass = this.options.hass = this.directory.hass = ha;
     this.refresh();
   }
   setConfig(raw) {
     this.raw = raw;
     this.opening.setConfig(raw);
+    this.directory.update(raw);
     if (!this.rooms.root.hidden) this.rooms.update(raw);
     if (!this.devices.root.hidden) this.devices.update(raw);
     const data = {
@@ -195,16 +240,22 @@ class Editor extends HTMLElement {
       sizing: Number.isFinite(raw.height) ? 'fixed' : raw.height || 'auto',
     };
     if (data.sizing !== 'fixed') delete data.height;
-    if (this.schema) this.sizeFields();
-    for (const [k, v] of Object.entries(raw.entities || {})) data['device:' + k] = v;
-    this.form.data = data;
+    this.sizeFields();
+    this.form.data = this.options.data = data;
     this.refresh();
   }
   sizeFields() {
-    this.form.schema = this.schema.filter(
+    const base = ['house', 'title', ...Object.keys(assistDefaults)];
+    this.form.schema = appearance.filter(
       (field) =>
-        (field.name !== 'height' || Number.isFinite(this.raw.height)) &&
-        (field.name !== 'assist_voice' || this.raw.show_assist !== false),
+        base.includes(field.name) &&
+        (field.name !== 'assist_voice' || this.raw.show_assist !== false) &&
+        (field.name !== 'assist_fallback' ||
+          (this.raw.show_assist !== false && this.raw.assist_voice !== false)),
+    );
+    this.options.schema = appearance.filter(
+      (field) =>
+        !base.includes(field.name) && (field.name !== 'height' || Number.isFinite(this.raw.height)),
     );
   }
   disconnectedCallback() {
@@ -234,7 +285,7 @@ class Editor extends HTMLElement {
     this.house = house;
     this.tabs[2].disabled = true;
     this.tabs[3].disabled = true;
-    this.schema = appearance;
+    this.directory.reset();
     this.sizeFields();
     this.note.textContent =
       'Enter only the folder name, e.g. home for /config/zen_baan/home/house.json.';
@@ -244,26 +295,13 @@ class Editor extends HTMLElement {
       .then(manifest)
       .then((home) => {
         if (job.signal.aborted) return;
-        const schema = [...appearance];
-        const bind = (id, label, domain) =>
-          schema.push({ name: 'device:' + id, label, selector: { entity: { domain } } });
-        for (const f of home.floors)
-          for (const z of f.zones) {
-            bind(z.id, (f.name || f.id) + ' · ' + (z.name || z.id), [
-              'light',
-              'switch',
-              'input_boolean',
-            ]);
-          }
+        this.directory.open(home, this.raw);
         this.home = home;
         this.opening.open(home);
         this.tabs[1].disabled = false;
-        this.tabs[2].disabled = !home.floors.some((f) => f.rooms.length);
+        this.tabs[2].disabled = this.directory.shortcut.hidden = !this.directory.groups.length;
         this.tabs[3].disabled = !home.floors.some((f) => f.rooms.length || fleetFor(f).length);
-        this.schema = schema;
-        this.sizeFields();
-        this.note.textContent =
-          'Unassigned lights are local previews. Changing the house folder clears entity bindings.';
+        this.note.textContent = 'Changing the house folder clears device links and room settings.';
       })
       .catch(() => {
         if (!job.signal.aborted)

@@ -2,6 +2,46 @@ import { control, icon } from './ui.js';
 import { bindTalk, embeddedSpeechHost, localSource } from './local-voice.js';
 import { listen } from './speech.js';
 
+// Only include circuits already linked to a light button in this room.
+// Exclude previews, read-only overrides, appliance switches and broad groups.
+export function focusedLights(card, turnOn = false) {
+  const room = card.rooms?.current;
+  const entry = room && card.rooms.groups?.find((group) => group.room === room);
+  if (!entry) return [];
+  const preference = turnOn && card.cfg.room_lights?.[room.id];
+  const preferred = preference && new Set([preference].flat());
+  const candidates = new Set();
+  for (const { item } of entry.lights) {
+    const id = item.entity;
+    if (!id || (item.action && item.action !== 'toggle')) continue;
+    if (!item.key && !id.startsWith('light.')) continue;
+    if (!/^(light|switch|input_boolean)\.[a-z0-9_]+$/.test(id)) continue;
+    if (preferred && !preferred.has(item.key || id)) continue;
+    if (Array.isArray(card.ha.states[id]?.attributes?.entity_id)) continue;
+    candidates.add(id);
+  }
+  return [...candidates];
+}
+
+// An Assist reply cannot supply a service or expand the current room's targets.
+export async function applyRoomLights(card, response) {
+  const room = card.rooms?.current;
+  if (!room || room.id !== response.room || card.index !== response.floor)
+    return 'Room changed. Please repeat the request.';
+  const requested = response.on ? 'on' : 'off';
+  const ids = focusedLights(card, response.on).filter((id) => response.entities.includes(id));
+  const available = ids.filter((id) => ['on', 'off'].includes(card.ha.states[id]?.state));
+  if (!available.length) return 'No available room lights. Check the bindings and Assist exposure.';
+  const changes = available.filter((id) => card.ha.states[id].state !== requested);
+  const results = await Promise.all(
+    changes.map((id) => card.commands.changeLight(id, Number(response.on))),
+  );
+  const label = room.name || room.id;
+  if (results.some((result) => !result)) return label + ' · Some lights could not be changed.';
+  const status = changes.length ? 'Turning lights ' + requested : 'Lights already ' + requested;
+  return label + ' · ' + status + (available.length < ids.length ? ' · Some unavailable' : '');
+}
+
 export class Assist {
   constructor(card) {
     this.card = card;
@@ -18,7 +58,7 @@ export class Assist {
     this.hud.setAttribute('role', 'status');
     this.hud.hidden = true;
     this.hud.innerHTML = '<i></i><div><b></b><span></span></div>';
-    card.ui.append(this.hud);
+    card.el('.feedback').append(this.hud);
     this.button.className = 'assist-launch';
     this.button.setAttribute('aria-haspopup', 'dialog');
     this.button.hidden = true;
@@ -101,10 +141,15 @@ export class Assist {
     this.button.hidden = !available;
     this.button.disabled = !available || ha?.connected === false;
     const voice = available && cfg.assist_voice;
-    if (this.voiceEnabled !== voice) {
+    if (this.voiceEnabled !== voice || this.fallback !== cfg?.assist_fallback) {
+      this.fallback = cfg?.assist_fallback;
       this.voiceEnabled = voice;
       this.button.innerHTML = icon(voice ? 'mic' : 'assist');
-      this.button.title = voice ? 'Tap for Assist · Hold to navigate by voice' : 'Open Assist chat';
+      this.button.title = voice
+        ? cfg.assist_fallback
+          ? 'Tap for chat · Hold to ask Assist'
+          : 'Tap for Assist · Hold to navigate by voice'
+        : 'Open Assist chat';
       this.button.setAttribute('aria-description', this.button.title);
       if (voice) this.button.setAttribute('aria-keyshortcuts', 'Space');
       else this.button.removeAttribute('aria-keyshortcuts');
@@ -135,8 +180,10 @@ export class Assist {
     this.install.hidden = true;
     this.picker.replaceChildren();
     this.input.value = '';
-    this.subtitle.textContent =
-      (card.cfg.title || card.home.name || card.cfg.house) + ' · Navigation stays on this card';
+    const focused = card.rooms?.current;
+    this.subtitle.textContent = focused
+      ? 'Focused room · ' + (focused.name || focused.id)
+      : (card.cfg.title || card.home.name || card.cfg.house) + ' · Focus a room for light commands';
     this.ideas.replaceChildren();
     const suggest = (text) => this.ideas.append(control('', text, () => this.ask(text), text));
     const floors = card.home.floors;
@@ -200,7 +247,13 @@ export class Assist {
     if (signal.aborted || pipeline.id !== this.picker.value) return;
     this.installSpeech = source.install;
     this.help.textContent = source.listen
-      ? 'Hold the toolbar mic for ' + source.label + '.'
+      ? this.card.cfg.assist_fallback
+        ? 'Hold for ' +
+          source.label +
+          '. Other requests can go to ' +
+          pipeline.name +
+          ' and control devices.'
+        : 'Hold the toolbar mic for ' + source.label + '.'
       : source.install
         ? 'Get the ' + source.label + ' speech pack to navigate on this device.'
         : source.problem;
@@ -255,6 +308,8 @@ export class Assist {
     if (!this.voiceEnabled || this.button.disabled) return;
     this.cancelVoice();
     const { card } = this;
+    const room = card.rooms?.current;
+    const localOnly = !card.cfg.assist_fallback;
     const voice = (this.voice = new AbortController());
     const { signal } = voice;
     this.voiceStatus('working', 'Opening microphone…', 'Keep holding');
@@ -272,13 +327,14 @@ export class Assist {
     );
     const timeout = () => {
       cancel();
-      card.notice('Voice navigation timed out. Hold the mic to try again.');
+      card.notice('Voice request timed out. Check device state before retrying.');
     };
     let timer = setTimeout(timeout, 12000);
     signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
     try {
       const { selected } = await this.assistants();
       if (signal.aborted) return;
+      if (!selected) throw new Error('Set up a voice assistant in Home Assistant first.');
       const source = await localSource(card.ha, selected);
       if (signal.aborted) return;
       if (!source.listen) {
@@ -296,7 +352,11 @@ export class Assist {
       signal.addEventListener('abort', released, { once: true });
       const text = await source.listen(signal, (stop) => {
         if (!stop || signal.aborted) return;
-        this.voiceStatus('listening', 'Listening…', 'Release to go · Slide away to cancel');
+        this.voiceStatus(
+          'listening',
+          room && !localOnly ? 'Listening · ' + (room.name || room.id) : 'Listening…',
+          (localOnly ? 'Navigation only' : selected.name) + ' · Slide away to cancel',
+        );
         this.endSpeech = () => {
           clearTimeout(timer);
           timer = setTimeout(timeout, 32000);
@@ -309,25 +369,28 @@ export class Assist {
       this.endSpeech = released;
       await lifted;
       if (signal.aborted) return;
-      this.voiceStatus('working', 'Finding view…', text);
-      const result = await card.ha.callWS({
-        type: 'zen_baan/assist',
-        house: card.cfg.house,
-        current: card.index,
-        navigation_only: true,
-        text,
-      });
+      clearTimeout(timer);
+      timer = setTimeout(timeout, 65000);
+      this.voiceStatus('working', localOnly ? 'Finding view…' : 'Asking Assist…', text);
+      const result = await this.submit(
+        {
+          ...(localOnly ? { navigation_only: true } : { pipeline: selected.id }),
+          text,
+        },
+        signal,
+        room,
+      );
       if (signal.aborted) return;
       this.cancelVoice();
       if (result.destination) this.navigate(result.destination);
-      else card.notice(result.speech || 'Try a floor number or room name.');
+      else card.notice(result.speech || 'Assist returned no response.', 6000);
     } catch (err) {
       if (signal.aborted) return;
       this.cancelVoice();
       card.notice(
         err.name === 'NotAllowedError'
           ? 'Allow microphone access, then hold the mic again.'
-          : 'Could not recognize a destination. Try again or tap to type.',
+          : err.message || 'Could not complete your request. Tap to type.',
       );
     }
   }
@@ -382,24 +445,48 @@ export class Assist {
     }
   }
 
+  async submit(request, signal, room) {
+    signal.throwIfAborted();
+    const { ha, cfg, index } = this.card;
+    if (room !== this.card.rooms?.current)
+      throw new Error('Room changed. Please repeat the request.');
+    const aliases = cfg.room_aliases || {};
+    const reply = await ha.callWS({
+      type: 'zen_baan/assist',
+      ...(!request.navigation_only && room
+        ? { focus: { room: room.id, lights: focusedLights(this.card) } }
+        : {}),
+      house: cfg.house,
+      current: index,
+      ...(Object.keys(aliases).length ? { room_aliases: aliases } : {}),
+      ...request,
+    });
+    signal.throwIfAborted();
+    if (room !== this.card.rooms?.current || index !== this.card.index)
+      throw new Error('The view changed during the request.');
+    if (reply.room_lights && !request.navigation_only)
+      return { speech: await applyRoomLights(this.card, reply.room_lights) };
+    return reply;
+  }
+
   async ask(text) {
     if (this.busy || !text.trim()) return;
-    const { card, session } = this;
+    const { session } = this;
     this.input.value = text;
     this.update(true);
     this.status.textContent = 'Asking Assist…';
     try {
-      const { destination, speech } = await card.ha.callWS({
-        type: 'zen_baan/assist',
-        house: card.cfg.house,
-        current: card.index,
-        pipeline: this.picker.value,
-        text: text.trim(),
-      });
+      const { destination, speech } = await this.submit(
+        {
+          pipeline: this.picker.value,
+          text: text.trim(),
+        },
+        session.signal,
+        this.card.rooms?.current,
+      );
       if (session.signal.aborted) return;
       if (!destination) {
-        this.status.textContent =
-          speech || 'No destination returned. Try a floor number or room name.';
+        this.status.textContent = speech || 'Assist returned no response.';
         this.update();
         this.input.select();
         return;

@@ -252,12 +252,16 @@ try {
     document
       .querySelector('home-assistant')
       .shadowRoot.querySelector('zen-baan-editor')
-      ?.form.schema.some((v) => v.name === 'device:living'),
+      ?.home?.floors.some((f) => f.zones.some((z) => z.id === 'living')),
   );
   const editor = page.locator('zen-baan-editor');
-  // Exercise both controls through the actual Home Assistant form.
+  // Exercise the Assist controls through the actual Home Assistant form.
   const switches = editor.locator('ha-selector-boolean ha-switch');
   const assist = page.locator('#zen-baan-fixture zen-baan-card .assist-launch');
+  await switches.nth(2).click();
+  await page.waitForFunction(
+    () => window.zenTest.view && window.savedConfig.assist_fallback === false,
+  );
   await switches.nth(1).click();
   await page.waitForFunction(
     () => window.zenTest.view && window.savedConfig.assist_voice === false,
@@ -273,6 +277,11 @@ try {
   await switches.nth(1).click();
   await page.waitForFunction(() => window.zenTest.view && window.zenTest.cfg.assist_voice);
   assert.equal(await assist.isVisible(), true);
+  assert.equal(await page.evaluate(() => window.zenTest.cfg.assist_fallback), false);
+  assert.match(await assist.getAttribute('title'), /navigate/);
+  await switches.nth(2).click();
+  await page.waitForFunction(() => window.zenTest.view && window.zenTest.cfg.assist_fallback);
+  assert.match(await assist.getAttribute('title'), /ask Assist/);
   assert.equal(await page.evaluate(() => window.savedConfig.entities.living), 'input_boolean.room');
   // Use the real HA account list in the temporary installation. Store only IDs.
   const opening = editor.locator('#opening');
@@ -305,17 +314,44 @@ try {
   await opening.locator('summary').click();
   const roomTab = editor.getByRole('button', { name: 'Rooms', exact: true });
   if (await roomTab.isEnabled()) {
-    await roomTab.click();
-    const picker = editor.locator('#rooms ha-form');
-    await picker.locator('ha-entity-picker').click();
-    await picker.getByRole('textbox').fill('input_boolean.room');
-    await picker.getByRole('option', { name: /input_boolean\.room/ }).click();
-    await editor.locator('#rooms input[type=checkbox]').first().check();
-    await editor.locator('#rooms input[type=checkbox]').nth(1).check();
-    await editor.locator('#rooms select').selectOption('more-info');
-    await editor.locator('#rooms .add-device').click();
-    assert.equal(await page.evaluate(() => savedConfig.controls[0].rooms.length), 2);
-    assert.equal(await page.evaluate(() => savedConfig.controls[0].action), 'more-info');
+    await editor.locator('#room-shortcut').click();
+    const directory = editor.locator('#directory');
+    assert.equal(await directory.locator('ha-form').count(), 0);
+    const search = directory.getByRole('searchbox');
+    await search.fill('input_boolean.room');
+    const linked = directory.locator('.room-row:visible');
+    assert.equal(await linked.count(), 1);
+    await linked.locator('summary').click();
+    const bindings = linked.locator('ha-form');
+    await bindings.locator('ha-entity-picker').first().waitFor();
+    assert.equal(await bindings.evaluate((f) => f.data.living), 'input_boolean.room');
+    if (await linked.getAttribute('data-room')) {
+      const aliases = linked.getByLabel('Assist aliases');
+      await aliases.fill('ห้องนั่งเล่น');
+      await aliases.press('Enter');
+      await search.fill('นั่งเล่น');
+      const room = await linked.getAttribute('data-room');
+      assert.deepEqual(await page.evaluate((r) => savedConfig.room_aliases[r], room), [
+        'ห้องนั่งเล่น',
+      ]);
+      assert.equal(await page.evaluate(() => savedConfig.entities.living), 'input_boolean.room');
+      await linked.getByRole('button', { name: 'Remove ห้องนั่งเล่น' }).click();
+      assert.equal(await page.evaluate(() => 'room_aliases' in savedConfig), false);
+    }
+    await search.fill('');
+    if (await directory.getByRole('button', { name: 'Extra buttons' }).isVisible()) {
+      await directory.getByRole('button', { name: 'Extra buttons' }).click();
+      const picker = editor.locator('#rooms ha-form');
+      await picker.locator('ha-entity-picker').click();
+      await picker.getByRole('textbox').fill('input_boolean.room');
+      await picker.getByRole('option', { name: /input_boolean\.room/ }).click();
+      await editor.locator('#rooms input[type=checkbox]').first().check();
+      await editor.locator('#rooms input[type=checkbox]').nth(1).check();
+      await editor.locator('#rooms select').selectOption('more-info');
+      await editor.locator('#rooms .add-device').click();
+      assert.equal(await page.evaluate(() => savedConfig.controls[0].rooms.length), 2);
+      assert.equal(await page.evaluate(() => savedConfig.controls[0].action), 'more-info');
+    }
   }
   const fleetSize = await editor.evaluate((e) => e.home.floors[0].vehicles?.length || 0);
   if (fleetSize >= 5) {

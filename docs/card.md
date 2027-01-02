@@ -7,7 +7,7 @@
 - **Floors** switch locally in each card. The card remembers the camera per floor while mounted. In 3D, drag to orbit, pinch or scroll to zoom, and use reset to restore the overview. The previous floor is blurred below the active floor where configured.
 - **Lights** use HA's reported state and brightness. The footer scrolls horizontally. An amber **!** marks unlinked lights you can preview locally. Unavailable linked lights stay visible and disabled. The supported actions are `turn_on` and `turn_off` on `light`, `switch` and `input_boolean` entities. Choose switches that actually control lighting.
 - **Display settings → Hide unlinked buttons** hides preview light controls on both floors, including the map and bottom strip. Turn on a preview light first and it stays lit while hidden. Room buttons then affect linked lights only. Switch this setting off to show the preview controls again. The browser remembers the setting and which hidden lights are on for this user and house when local storage is available. Linking a light gives Home Assistant control of its state.
-- **Lighting** follows [Home Assistant’s Sun integration](https://www.home-assistant.io/integrations/sun/) and the location configured in HA. The card reads `sun.sun` directly. Under **Home**, optional timestamp sensor overrides can replace `next_rising` or `next_setting`. Check HA’s location and the device clock if the times look wrong.
+- **Lighting** follows [Home Assistant’s Sun integration](https://www.home-assistant.io/integrations/sun/) and the location configured in HA. The card reads `sun.sun` directly. Under **Home → Display & sun settings**, optional timestamp sensor overrides can replace `next_rising` or `next_setting`. Check HA’s location and the device clock if the times look wrong.
 - **Sunrise and sunset lead time** defaults to 60 minutes. In 3D, the sky blends from night through warm morning light to daylight at sunrise. It warms over the last hour before sunset, then darkens as elevation drops to −6°. Lite picks the nearest day, twilight or night image. Set `sun_transition: 0` to use the original horizon and elevation logic. Missing event times fall back to the same logic. Baked shadow directions stay fixed.
 - **Countdown** shows the next actual dawn, sunrise, sunset or dusk supplied by HA. The visual lead time never modifies these events. The bar estimates phase start from the previous day. A manual sky selection hides the countdown. Use **Display → Lighting → Follow sun** to resume. No services run when time or floors change.
 - **Gate and car** are read-only by default. A cover can report a percentage via `current_position`. A binary open sensor can report on or off. A vehicle tracker or person reports home or away. For a binary presence sensor, on means parked at home. Unknown readings display as unknown. One primary vehicle gets the dedicated Drive preview button and Lite images. Additional 3D vehicles can use Object mappings with separate trackers.
@@ -15,18 +15,45 @@
 
 ## Navigate with Assist
 
-Choose **Edit card → Home** and save the dashboard after changing these switches. They apply to this card for everyone who opens it. Both default to on.
+Choose **Edit card → Home** and save the dashboard after changing these switches. They apply to this card for everyone who opens it. All three default to on.
 
 | Setting | When turned off | YAML |
 | --- | --- | --- |
 | Show Assist button | Hides Assist and stops active voice input. Re-enabling it restores your voice preference. | `show_assist: false` |
 | Allow voice input | Replaces the microphone with a chat button. You can type and use suggestions. Both hold-to-talk and the microphone inside chat are disabled. | `assist_voice: false` |
+| Use Assist on hold | Limits a long press to navigation. Chat can still control devices. | `assist_fallback: false` |
 
-These settings leave Home Assistant’s own Assist button and other cards unchanged. With both on, use the microphone beside **Display settings** on the card.
+These settings leave Home Assistant’s own Assist button and other cards unchanged. Use the microphone beside **Display settings** on the card.
 
-- **Hold to navigate.** Wait for **Listening**, say “Show me the second floor” and release. Slide away or press Escape to cancel. On a keyboard, focus the microphone and hold Space. The shortcut only moves this card. It never forwards a command to an AI agent or operates devices.
+- **Hold to talk.** Wait for **Listening**, say “Show me the second floor” and release. The indicator shows the focused room and assistant. Slide away or press Escape before releasing to cancel. On a keyboard, focus the microphone and hold Space.
 - **Tap to chat.** Pick an assistant, then type a request or tap a suggestion. The microphone inside chat uses the selected Home Assistant speech provider, which may be cloud-based. Tap it to start and again to stop. Recording ends automatically after 12 seconds. The card uses the preferred assistant until you select another one or reload.
 - Try “Next floor”, “Go upstairs” or “Go to the office”. For rooms with the same name, include the floor, as in “Show Bath on the fourth floor”. If your model includes an exterior, try “Show the whole house” or “Show the roof”.
+
+### How requests are handled
+
+Hold-to-talk and chat share these steps when **Use Assist on hold** is on.
+
+1. Zen Baan checks the transcript locally for a complete floor, room or alias match. An ambiguous name prompts you to clarify. Neither case calls an AI agent.
+2. For simple light commands like “Turn on the light”, “Switch the lights off”, “เปิดไฟ” and “ปิดไฟห้องนี้”, the focused room supplies the targets. Without a focused room, the card asks you to select one. The local shortcut never sends a whole-house command or retries through an agent.
+3. Other requests, including those naming a different room, enter the intent stage of the [selected Assist pipeline](https://developers.home-assistant.io/docs/voice/pipelines/). Home Assistant handles its sentence triggers, local intent preference and conversation agent. For LLM fallback, tap the mic and choose an assistant configured with an LLM. The built-in agent works without an LLM.
+
+**Room light setup.** Link individual light circuits under **Edit card → Rooms**. [Expose those entities to Assist](https://www.home-assistant.io/voice_control/assist_expose_devices/) in Home Assistant. The user needs read and control access. Light circuits linked to a switch or toggle helper also work. Unlinked previews, unavailable lights, read-only controls and groups that report a member list are skipped. With `room_lights` configured, “on” uses the room’s preferred lights. Otherwise “on” uses all eligible lights in that room. “Off” covers every eligible light in the room. The card checks the current room and bindings again before sending individual commands.
+
+**Other device commands.** The card supplies the focused room, its aliases and a matching Home Assistant area when the exposed lights identify one. For an LLM this is guidance. The assistant keeps its usual device permissions. Name the target explicitly for requests outside the local shortcuts. Once a request has reached Home Assistant, cancelling a reply cannot undo device actions.
+
+### Room names and aliases
+
+Open **Edit card → Rooms**, expand a floor and room, then enter a name under **Assist aliases**. Tap **+**, press Enter or paste several names separated by commas. Remove a name with **×**. Save the dashboard. The original room name and entity assignments stay the same. Search the editor by alias, room, floor, light name or linked light entity.
+
+For example, add `ห้องทำงาน` to Office. Say “ขอดูห้องทำงานหน่อยครับ” or type “ห้องทำงาน”. If two floors use `ห้องน้ำ`, include the floor in the request, as in “ห้องน้ำชั้นสอง” or “ชั้น 2 ห้องน้ำ”. With voice, select an assistant that transcribes the language you speak. The local matcher uses complete names. AI agents can use the same aliases through the navigation tool.
+
+Each room in `house.json` can provide an optional `aliases` list. The card’s `room_aliases` overrides that list for a given room ID. An empty list disables the house aliases for that room. **Restore** returns to the house list. Each room accepts up to 12 names of 64 characters each. Changing the house folder clears custom aliases. Keep private names out of shared examples.
+
+```yaml
+room_aliases:
+  office: [ห้องทำงาน, ออฟฟิศ]
+  bathroom: [ห้องน้ำ]
+```
 
 ### Local speech setup
 
@@ -38,7 +65,7 @@ Open Home Assistant over HTTPS or localhost and allow microphone access.
 
 If on-device recognition is unavailable, the shortcut can use the selected assistant’s [Wyoming](https://www.home-assistant.io/integrations/wyoming/) speech-to-text service. For local transcription, configure a self-hosted service such as Whisper in Home Assistant. Audio then goes to that service via Home Assistant. Without either option, the card shows setup guidance. There is no automatic fallback to cloud speech.
 
-### Assist chat
+### Conversation agents
 
 **Built-in Home Assistant agent.** Simple floor and room requests work locally. No extra entity, YAML, or AI provider is required. If Assist is enabled on the card but its button is missing, check that the [Assist pipeline integration](https://www.home-assistant.io/integrations/assist_pipeline/) is enabled and refresh the dashboard.
 
@@ -46,7 +73,7 @@ If on-device recognition is unavailable, the shortcut can use the selected assis
 
 Only the requesting card receives the destination. The global Assist button, other tabs and other cards have no navigation target, even for the same signed-in user. Closing the dialog discards a pending view change. Each submission starts a fresh request, so include the room and floor together when clarifying.
 
-When you use an AI agent in chat, the navigation tool shares the available floor and room labels and which view is open with the selected agent. This may include an external AI provider. The tool does not send model files, images, device bindings, or browser identifiers.
+Local transcription keeps the audio on your device or Wyoming service. If the request reaches an AI agent, that provider may receive the transcript and room context. The navigation tool shares floor labels, room names, aliases and the current view. It does not send model files, images, device bindings or browser identifiers.
 
 
 ## House and roof views
@@ -55,7 +82,7 @@ If the house includes an exterior, the selector adds **House** and **Roof** alon
 
 **Roof** looks straight down with north at the top. The arrow marks north and the gate label shows the front bearing clockwise from north. In 3D, drag to pan or pinch to zoom. On models with a close-up, use **Focus roof** and **Full plot** in either 3D or Lite.
 
-**House** can also show outdoor light buttons supplied by your model. Map them in **Home** like any other light. A button shares its state with the same circuit on the floor. Hiding unlinked buttons leaves the lights in their current state.
+**House** can also show outdoor light buttons supplied by your model. Map them under their original floor in **Rooms**. A button shares its state with the same circuit on the floor. Hiding unlinked buttons leaves the lights in their current state.
 
 **Preview solar** shows the optional panel layout supplied with the model. It starts off and follows you between House and Roof until you reload the card. If the model includes a module rating, the button shows the array’s total DC nameplate capacity in kWp. The layout is illustrative. Confirm roof dimensions, clearances and shading with your installer. The card does not estimate actual output.
 
@@ -84,7 +111,9 @@ An account with no personal choice uses the shared default. The same applies if 
 
 Choose **Panel** for an edge-to-edge single-card dashboard. Keep the default height for automatic resizing. Other view types use a 540 px card by default. The background respects dark mode even in daylight.
 
-If **Rooms** is disabled, check that the selected house includes room bounds. Map lighting circuits in **Home**. Each mapped circuit gets a button. To override its tap action, use the same entity and room on **Rooms**. To add a sensor, fan, button or AC, choose the entity, tap action and one or more rooms, then **Add button → Save**. Select a saved entry to edit it. A single AC assigned to multiple rooms has one device state and one target temperature.
+Open **Rooms** directly or choose **Rooms & lights** on **Home**. Each floor and room shows the number of linked lights out of its total. Expand one to change the assignments. Look under **Other lights** for circuits without a room, or **Floor lights** if the floor has no rooms. Unassigned lights remain local previews. **Devices** inside a room opens that room’s device settings.
+
+Each mapped circuit gets a button. To override its tap action, use the same entity and room in **Extra buttons**. To add a sensor, fan, button or AC, use **Add button** inside a room. Choose an entity, tap action and one or more rooms, then **Add button → Save**. Open **Rooms → Extra buttons** to edit saved entries. A single AC assigned to multiple rooms has one device state and one target temperature.
 
 ```yaml
 type: custom:zen-baan-card
@@ -104,7 +133,7 @@ controls:
     action: toggle
 ```
 
-Room IDs come from `house.json`. An extra light button controls the entity. Map that entity on **Home** as well to illuminate an existing circuit in the model.
+Room IDs come from `house.json`. An extra light button controls the entity. Map that entity under **Rooms** as well to illuminate an existing circuit in the model.
 
 | Tap action | Supported entities |
 | --- | --- |
@@ -212,7 +241,7 @@ Tap a linked light for power. Hold its button for half a second, or press **Shif
 
 For a tunable white fixture, enable **Follow RGB color** in Studio so 3D and Lite use a dynamic tint. A house profile can also mark the zone with `"color_temp": true` alongside `"rgb": true` to omit the rainbow setting for a white-only light. The card uses the reported Kelvin temperature or legacy mired value for the white tint. The tint is an approximation. Power and brightness follow the linked light.
 
-Use **Home** to map a single RGB `light.*` entity. The glow waits for Home Assistant to confirm power and report a color or effect. If the light reports white mode, the glow uses white. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color.
+Use **Rooms** to map a single RGB `light.*` entity. The glow waits for Home Assistant to confirm power and report a color or effect. If the light reports white mode, the glow uses white. The fixture, its light and its indicator use the reported `rgb_color`, with `hs_color` as a fallback. When the [light entity](https://contributors.home-assistant.io/core/entities/light/) reports a running `effect`, the card shows a rainbow loop. An available `effect_list` alone never starts the loop. Off, none, solid, static and similar steady effects show the actual color. If the device silently cycles colors without reporting an effect, the display follows whatever color updates HA receives. Reduced motion uses a steady color.
 
 ### Upgrade from 0.3.1
 
@@ -312,7 +341,7 @@ The appliance dialog follows your Home Assistant theme. Changing the house light
 | Three-zone induction hob | `"hob_layout": "induction_3"` on a room with a stove surface | The stove entity reports overall power. Individual heating zones have no controls. |
 | Water pump | `"water_pump": true` | Choose a dedicated `switch.*` or `input_boolean.*` under **Devices → Room → Water pump**. Light groups leave pumps unchanged. For a toggle helper, the card shows the helper’s state. Your Home Assistant automation controls the physical pump. |
 | Tower fan and purifier | `"air_devices": {"tower": "FanBody", "purifier": "AirFilter"}` | Map separate fan or switch entities. Swing follows the fan’s `oscillating` attribute or a dedicated switch. The movable tower node rotates about its local Y axis while powered and swinging. |
-| RGB effects | A zone with `"rgb": true` and a room ID | Set the light in **Home**. For lights without an effect attribute, select the optional mode signal in **Devices**. Each RGB circuit has its own setting. |
+| RGB effects | A zone with `"rgb": true` and a room ID | Set the light in **Rooms**. For lights without an effect attribute, select the optional mode signal in **Devices**. Each RGB circuit has its own setting. |
 
 For example, these card fields connect two rooms and a light circuit.
 
@@ -475,7 +504,7 @@ Start with [examples/house.json](../examples/house.json). Supply your own files.
 
 ### Stair lights shared between floors
 
-Map the light once in **Home** on the floor where the stairs start. The next floor can display a second button for that circuit. Both buttons use the same brightness, availability and preview state.
+Map the light once in **Rooms** on the floor where the stairs start. The next floor can display a second button for that circuit. Both buttons use the same brightness, availability and preview state.
 
 In a baked model, add a `flight` to the lower floor's light zone. Its `node` names the GLB group containing the steps and railing. Place samples above the treads along the climb and at each turn. Each sample contains X, floor-relative height, Z, radius and gain in that order. Ordinary zone spots can still illuminate the surrounding landing. The stair group receives light only from its own circuit, so lights in rooms beneath it do not shine through the steps.
 

@@ -96,6 +96,7 @@ export const shell = `
     <div class="message" role="status"></div>
     <div class="motion"></div><div class="camera"></div>
   </main>
+  <div class="feedback"><div class="notice" role="status" hidden></div></div>
   <div class="room-dock" role="group" aria-label="Focused room controls"></div>
   <footer aria-label="Room lighting"></footer>
   <div class="shade" hidden></div>
@@ -114,5 +115,4 @@ export const shell = `
     <div class="gate-copy"><div class="gate-symbol">${icon('gate')}</div><div><b id="gate-question"></b><p id="gate-detail"></p></div></div>
     <div class="gate-actions"><button type="button" class="gate-cancel" autofocus>Cancel</button><button type="button" class="gate-confirm"></button></div>
   </dialog>
-  <div class="notice" role="status" hidden></div>
 </ha-card>`;

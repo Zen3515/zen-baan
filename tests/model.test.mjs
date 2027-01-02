@@ -13,10 +13,27 @@ import {
   openingView,
 } from '../frontend/model.js';
 
+test('room alias overrides accept multiple languages and explicit removal of house defaults', () => {
+  const room = { id: 'desk', name: 'Study', bounds: [0, 0, 3, 4], aliases: ['ห้องทำงาน'] };
+  const model = () => manifest({ floors: [{ id: 'up', image: 'up.webp', rooms: [room] }] });
+  assert.deepEqual(model().floors[0].rooms[0].aliases, ['ห้องทำงาน']);
+  const setup = (names) => config({ house: 'home', room_aliases: { desk: names } });
+  assert.deepEqual(setup(['Study room', 'ออฟฟิศ']).room_aliases.desk, ['Study room', 'ออฟฟิศ']);
+  assert.deepEqual(setup([]).room_aliases.desk, []);
+  for (const invalid of ['abc', 123, [true], ['  '], ['x'.repeat(65)], Array(13).fill('alias')]) {
+    assert.throws(() => setup(invalid), /aliases/);
+    room.aliases = invalid;
+    assert.throws(model, /aliases/);
+  }
+});
+
 test('Assist defaults to voice and respects independent per-card switches', () => {
   const home = { house: 'villa' };
   assert.equal(config(home).show_assist, true);
   assert.equal(config(home).assist_voice, true);
+  assert.equal(config(home).assist_fallback, true);
+  assert.equal(config({ ...home, assist_fallback: false }).assist_fallback, false);
+  assert.throws(() => config({ ...home, assist_fallback: 'false' }), /assist_fallback/);
   assert.equal(config({ ...home, show_assist: false }).show_assist, false);
   const chat = config({ ...home, assist_voice: false });
   assert.equal(chat.show_assist, true);
